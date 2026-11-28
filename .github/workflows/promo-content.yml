@@ -1,14 +1,32 @@
-name: Promo content and video
+name: Promo content and video (all calculators)
 
-# Runs only when YOU press the button (Actions tab -> "Promo content and video" -> Run workflow).
-# To run it automatically every Monday, remove the # in front of the two schedule lines below.
+# Runs only when YOU press the button:
+# Actions tab -> "Promo content and video (all calculators)" -> Run workflow.
+# To run it every Monday automatically, remove the # before the two schedule lines.
 on:
   workflow_dispatch:
     inputs:
+      scope:
+        description: "Which calculators to write content for"
+        type: choice
+        default: all
+        options:
+          - all
+          - math
+          - physics
+          - chemistry
+          - finance
+          - health
+          - conversion
+          - single
       calculator:
-        description: "Calculator slug from promo_bot/calculators.json"
+        description: "Only used when scope = single. A slug such as gpa, emi, bmi, ohms-law"
+        required: false
+        default: ""
+      video_limit:
+        description: "How many videos to render this run (0 = none, 53 = all). Text is always written for the whole scope."
         required: true
-        default: "gpa-calculator"
+        default: "6"
   # schedule:
   #   - cron: "0 5 * * 1"
 
@@ -18,9 +36,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 180
     env:
-      CALC: ${{ inputs.calculator || 'gpa-calculator' }}
+      SCOPE: ${{ inputs.scope || 'all' }}
+      CALC: ${{ inputs.calculator || '' }}
+      VIDEO_LIMIT: ${{ inputs.video_limit || '6' }}
     steps:
       - name: Get the code
         uses: actions/checkout@v4
@@ -40,18 +60,23 @@ jobs:
       - name: Install Python packages
         run: pip install -r promo_bot/requirements.txt
 
-      - name: Step 1 - write posts, captions and the video script
+      - name: Step 1 - write posts, captions, calendar and video scripts
         env:
           # Optional. Without this secret the bot uses built-in templates.
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python promo_bot/generate_content.py --calculator "$CALC"
+        run: python promo_bot/generate_all_content.py --scope "$SCOPE" --calculator "$CALC"
 
-      - name: Step 2 - make the video
-        run: python promo_bot/make_video.py --calculator "$CALC"
+      - name: Step 2 - render videos
+        run: |
+          if [ "$VIDEO_LIMIT" = "0" ]; then
+            echo "video_limit is 0, skipping videos"
+          else
+            python promo_bot/make_video.py --limit "$VIDEO_LIMIT"
+          fi
 
       - name: Save the results (download from the run page)
         uses: actions/upload-artifact@v4
         with:
-          name: promo-${{ env.CALC }}
-          path: promo_bot/output/${{ env.CALC }}/
+          name: promo-${{ env.SCOPE }}
+          path: promo_bot/output/
           retention-days: 30
