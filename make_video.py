@@ -169,12 +169,8 @@ def make_clip(img, audio, seconds, out):
     run(cmd)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--calculator", default="gpa-calculator")
-    args = ap.parse_args()
-
-    out_dir = ROOT / "output" / args.calculator
+def render(slug):
+    out_dir = ROOT / "output" / slug
     script = json.loads((out_dir / "video_script.json").read_text(encoding="utf-8"))
     brand = "Humpy Calculator"
     tmp = out_dir / "_tmp"
@@ -195,8 +191,6 @@ def main():
         clip = tmp / f"clip_{i:02d}.mp4"
         make_clip(img, mp3 if has_voice else None, seconds, clip)
         clips.append(clip)
-        print(f"[ok] slide {i + 1}/{len(slides)} ({seconds:.1f}s, "
-              f"{'voice' if has_voice else 'silent'})")
 
     listing = tmp / "clips.txt"
     listing.write_text("".join(f"file '{c.resolve()}'\n" for c in clips),
@@ -213,7 +207,38 @@ def main():
     for p in tmp.iterdir():
         p.unlink()
     tmp.rmdir()
-    print(f"[ok] video ready: {final}")
+    return final
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Render videos from video_script.json files")
+    ap.add_argument("--calculator", default="",
+                    help="render just this slug (e.g. gpa)")
+    ap.add_argument("--limit", type=int, default=0,
+                    help="max videos to render this run (0 = all in output/_index.json)")
+    args = ap.parse_args()
+
+    if args.calculator:
+        slugs = [args.calculator]
+    else:
+        index = ROOT / "output" / "_index.json"
+        if not index.exists():
+            sys.exit("Run generate_all_content.py first (output/_index.json is missing).")
+        slugs = json.loads(index.read_text(encoding="utf-8"))
+        if args.limit > 0:
+            slugs = slugs[:args.limit]
+
+    failed = []
+    for n, slug in enumerate(slugs, 1):
+        try:
+            final = render(slug)
+            print(f"[ok] ({n}/{len(slugs)}) {slug} -> {final.name}")
+        except Exception as e:  # one broken video must not stop the others
+            failed.append(slug)
+            print(f"[error] {slug}: {e}", file=sys.stderr)
+    if failed:
+        print(f"[warn] failed: {', '.join(failed)}", file=sys.stderr)
+        sys.exit(1 if len(failed) == len(slugs) else 0)
 
 
 if __name__ == "__main__":
