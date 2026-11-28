@@ -1,0 +1,21 @@
+{
+  "brand": {
+    "name": "Humpy Calculator",
+    "site": "https://humpycalculator.com"
+  },
+  "calculators": [
+    {
+      "slug": "gpa-calculator",
+      "type": "gpa",
+      "name": "GPA Calculator",
+      "url": "https://humpycalculator.com/calculators/math/",
+      "audience": "high school and college students",
+      "target_keywords": [
+        "gpa calculator",
+        "gpa calculator with steps",
+        "semester gpa calculator",
+        "cumulative gpa calculator"
+      ]
+    }
+  ]
+}
