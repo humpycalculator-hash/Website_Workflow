@@ -1,84 +1,107 @@
-# Humpy Calculator promo bot
+# Humpy Calculator promo bot (all 53 calculators)
 
-Makes Facebook-ready posts, captions and a short vertical video for one
-calculator at a time. **You review and post everything yourself.** The bot
-never posts, never spends money, and never changes your website.
+Writes Facebook-ready posts, hooks, hashtags, a posting calendar and short
+vertical videos for **every calculator on humpycalculator.com**.
+**You review and post everything yourself.** The bot never posts, never
+spends money, and never changes your website.
 
-## How it works (the big picture)
+## Files
+
+| File | Job |
+|---|---|
+| `.github/workflows/promo-content.yml` | The button. Runs the two scripts on GitHub and saves the results |
+| `promo_bot/generate_all_content.py` | Step 1. One file for all 53 calculators: worked examples, posts, hooks, calendar, video scripts |
+| `promo_bot/make_video.py` | Step 2. Turns video scripts into MP4 videos (slides + free voiceover + ffmpeg) |
+| `promo_bot/requirements.txt` | Python packages |
+
+## How it works
 
 ```
-calculators.json ──► generate_content.py ──► content.md      (posts to copy)
-                          │                  content.json
-                          └──────────────► video_script.json
-                                                  │
-                                           make_video.py ──► video.mp4
-                                                             slides/*.png
+generate_all_content.py
+   |-- output/<slug>/content.md        posts, hooks, hashtags, FAQ ideas
+   |-- output/<slug>/video_script.json 6-slide script for the video
+   |-- output/calendar.csv             265 posts (5 per calculator), categories mixed
+   |-- output/summary.md               counts + things to double-check
+   `-- output/_index.json              order for rendering videos
+make_video.py
+   `-- output/<slug>/video.mp4  and  slides/*.png
 ```
 
-1. **`calculators.json`** is the list of calculators you want to promote.
-   Each has a name, a page URL, and target keywords.
-2. **`generate_content.py`** works out a real example in code (for GPA:
-   4 courses, 12 credits, GPA 3.48), then writes Facebook posts, hooks,
-   hashtags and FAQ ideas. If a `GEMINI_API_KEY` secret exists, an AI writes
-   the wording; if not, built-in templates are used. The math is never done
-   by the AI, so numbers in your videos are always right.
-3. **`make_video.py`** draws six slides (1080x1920, the vertical format),
-   adds a free voiceover (edge-tts), and joins them with ffmpeg.
-   If the voiceover fails, you still get a silent video with on-screen text.
-4. **`.github/workflows/promo-content.yml`** is the button. It starts a
-   fresh computer on GitHub, installs the tools, runs steps 2 and 3, and
-   saves the results for you to download.
+1. Each calculator is registered once in `generate_all_content.py` with its
+   name, category, formula and a worked example. **The math is always
+   computed in Python, never by an AI**, so numbers in posts and videos are
+   correct. Most examples are the same ones your website shows.
+2. Posts use built-in templates. If you add a `GEMINI_API_KEY` secret, an AI
+   rewrites the wording instead. Every AI post is checked (must contain the
+   link, no banned words like "best" or "#1"); if a check fails, templates
+   are used for that calculator.
+3. Every link carries tracking tags (`utm_content=<slug>`), so Google
+   Analytics shows which calculator post brought visitors.
+4. Videos are 6 slides: hook, formula, example, working, answer, call to
+   action. Voiceover uses edge-tts. If it fails, the slide is silent but the
+   on-screen text still works.
 
-## Setup (one time, about 10 minutes)
+## Run it
 
-1. Copy the `.github` folder and the `promo_bot` folder into your
-   `Website_Workflow` repo (keep the folder names). Commit and push.
-2. *(Optional)* For AI-written posts: get a free API key in Google AI
-   Studio, then in GitHub go to Settings -> Secrets and variables ->
-   Actions -> New repository secret, name it `GEMINI_API_KEY`. If the model
-   name has changed, set a `GEMINI_MODEL` value in the workflow `env`.
-3. Go to the **Actions** tab -> **Promo content and video** -> **Run
-   workflow**.
-4. When it turns green, open the run and download the artifact named
-   `promo-gpa-calculator`. Inside: `video.mp4`, `content.md`, `slides/`.
-5. Check the video and text, then post them on your Facebook page.
+1. Copy these files into your `Website_Workflow` repo (same folders), then
+   delete the old `promo_bot/generate_content.py` and `promo_bot/calculators.json`.
+2. Actions tab -> **Promo content and video (all calculators)** -> Run workflow.
+3. Choose:
+   - **scope**: `all`, one category, or `single` (then type a slug like `gpa`)
+   - **video_limit**: how many videos to render (default 6). Text is always
+     written for the whole scope. Rendering all 53 takes much longer.
+4. Download the artifact when the run is green. Start with `calendar.csv`.
+
+Slugs: percentage, square-root, exponent, log, fraction-simplifier, gpa, sgpa,
+cgpa, average, area-perimeter, algebra-solver, speed, force, kinetic-energy,
+potential-energy, work-done, acceleration, momentum, density, pressure,
+mechanical-power, ohms-law, electrical-power, frequency, wave-speed,
+gravitational-force, free-fall, projectile-motion, molar-mass, molarity, ph,
+ideal-gas-law, emi, mortgage, compound-interest, sales-tax, vat, discount,
+margin, salary-to-hourly, bmi, bmr, calorie-needs, body-fat, ideal-weight,
+water-intake, length, weight, temperature, currency, volume, data-storage, area.
 
 ## Things to know
 
-- **The tracked link** in posts adds `utm_` tags so Google Analytics can show
-  which visitors came from Facebook. Change `url` in `calculators.json` to
-  your dedicated GPA calculator page as soon as it exists. Right now it
-  points at the Math category page.
-- **edge-tts is free but unofficial.** It uses Microsoft's online voices
-  without an API key. It can break or change. That's why the video still
-  builds without it.
-- **Free limits change.** Check current GitHub Actions minutes and the
-  Gemini free tier before relying on them.
-- **Facebook rewards variety.** Don't post the same video repeatedly. Rotate
-  hooks and posts from `content.md`.
+- **All links point to the 6 category pages**, because your calculators live
+  inside those pages. See the SEO note below.
+- **Check `summary.md` after each run.** It lists examples where I assumed how
+  your tool takes input (for example Log, CGPA, Ideal Weight formula). Compare
+  them with your site once and edit the example in `generate_all_content.py`
+  if they differ.
+- Finance and health posts end with a short disclaimer automatically.
+- edge-tts is free but unofficial and could stop working. Free-tier limits
+  (GitHub Actions, Gemini) change, so check them.
+- Facebook rewards variety: post one calculator per day from `calendar.csv`,
+  not the same video again and again.
 
-## Roadmap (the long journey)
+## SEO note (important)
 
-- [x] Phase 1: GPA content pack and a simple step-by-step video
-- [ ] Phase 2: A strong dedicated GPA calculator page (copy, formula, worked
-      example, FAQs, FAQ schema). This is what actually ranks in Google.
-- [ ] Phase 3: Fix the audit bot's false "missing calculator" results, and add
-      Search Console data so we know which keywords and pages to focus on
-- [ ] Phase 4: More calculators (percentage, CGPA, EMI...) using the same
-      workflow, plus long-tail keyword targets
-- [ ] Phase 5: Better videos (more styles, background visuals), weekly
-      schedule, results tracking
+Your site has 6 calculator pages, each holding 4 to 17 calculators behind a
+"Select operation" menu. Google ranks pages, so "GPA calculator" competes
+using your whole Math page. Giving the biggest searches (GPA, CGPA, percentage,
+BMI, EMI) their own page is the most important step for ranking. This also
+explains why the audit bot reported many calculators as "missing": it looks
+for separate URLs and finds none.
 
-## Project log (paste this into a new chat to restore context)
+## Roadmap
+
+- [x] Phase 1: GPA content and video
+- [x] Phase 2 (this version): content, calendar and videos for all 53 calculators
+- [ ] Phase 3: dedicated pages for the top calculators (GPA first), with FAQ schema
+- [ ] Phase 4: fix the audit bot's "missing calculators" check; add Search Console data
+- [ ] Phase 5: better video styles, weekly schedule, results tracking
+
+## Project log (paste into a new chat to restore context)
 
 - Project: Humpy Calculator (humpycalculator.com), built by the user and two
   friends. Goal: rank high on Google for "GPA calculator" and promote on the
-  Humpy Calculator Facebook page.
-- Repo: humpycalculator-hash/Website_Workflow. Existing SEO audit bot output:
-  audit report, action plan, promo pack. Audit health score was 90/100 on
-  2026-11-28. Known issues: long titles on 4 category pages, thin /formulas/
-  page, About page not linked, weak internal linking, no ads.txt.
-- Decision: posting stays manual. The bot only generates files.
-- Decision: videos are simple templated slide videos (free, no GPU).
-- 2026-11-28: Built promo_bot v1 (this folder). Tested locally in template
-  mode with silent video. Voiceover and AI text still to be tested on GitHub.
+  Humpy Calculator Facebook page. Posting stays manual.
+- Repo: humpycalculator-hash/Website_Workflow. Earlier SEO audit (2026-11-28):
+  health score 90/100; long titles on 4 category pages, thin /formulas/ page,
+  About not linked, weak internal linking, no ads.txt.
+- Site structure: 6 category pages (math 11, physics 17, chemistry 4,
+  finance 8, health 6, conversion 7 = 53 calculators), no separate calculator URLs.
+- 2026-11-28: promo bot v2 built: one generator file for all 53 calculators,
+  batch video maker, workflow with scope and video_limit. Tested locally with
+  silent video. Voiceover and AI text still to be tested on GitHub.
