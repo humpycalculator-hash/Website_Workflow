@@ -1,0 +1,19 @@
+severity,code,url,message,fix
+medium,TITLE_LONG,https://humpycalculator.com/calculators/physics/,Title is 67 characters (may be cut off in Google).,Shorten to about 60 characters.
+medium,TITLE_LONG,https://humpycalculator.com/calculators/chemistry/,Title is 64 characters (may be cut off in Google).,Shorten to about 60 characters.
+medium,TITLE_LONG,https://humpycalculator.com/calculators/conversion/,Title is 64 characters (may be cut off in Google).,Shorten to about 60 characters.
+medium,TITLE_LONG,https://humpycalculator.com/calculators/health/,Title is 63 characters (may be cut off in Google).,Shorten to about 60 characters.
+medium,THIN_CONTENT,https://humpycalculator.com/formulas/,Only 19 words of text.,"Add a short explanation, the formula, a worked example and a few FAQs (300+ words)."
+medium,ORPHAN,https://humpycalculator.com/about/,In the sitemap but no page links to it.,Link to it from its category page and from related calculators.
+medium,ADS_READINESS_ABOUT,https://humpycalculator.com,No link to a About page was found.,Add a About page and link it in the footer (needed for AdSense approval and trust).
+low,HOME_H1_KEYWORD,https://humpycalculator.com/,Homepage H1 'Compute Anything Understand Everything' does not say what the site is.,Add the words 'calculators' or 'online calculators' to the H1 or the first paragraph.
+low,EMPTY_LINK,https://humpycalculator.com/,1 link(s) with no text.,Give each link visible text or an aria-label so search engines understand it.
+low,FEW_LINKS,https://humpycalculator.com/calculators/math/,Only one page links here.,Add internal links from related calculators.
+low,FEW_LINKS,https://humpycalculator.com/calculators/finance/,Only one page links here.,Add internal links from related calculators.
+low,FEW_LINKS,https://humpycalculator.com/calculators/physics/,Only one page links here.,Add internal links from related calculators.
+low,FEW_LINKS,https://humpycalculator.com/calculators/chemistry/,Only one page links here.,Add internal links from related calculators.
+low,FEW_LINKS,https://humpycalculator.com/calculators/health/,Only one page links here.,Add internal links from related calculators.
+low,FEW_LINKS,https://humpycalculator.com/formulas/,Only one page links here.,Add internal links from related calculators.
+low,FEW_LINKS,https://humpycalculator.com/terms/,Only one page links here.,Add internal links from related calculators.
+low,FEW_LINKS,https://humpycalculator.com/contact/,Only one page links here.,Add internal links from related calculators.
+low,NO_ADS_TXT,https://humpycalculator.com/ads.txt,No ads.txt found.,"If you use Google AdSense, add ads.txt with your publisher line."
