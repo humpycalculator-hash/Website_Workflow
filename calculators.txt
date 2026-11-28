@@ -1,0 +1,75 @@
+# Calculators to write SEO content and ad copy for. Format:  category | calculator name   (categories: math, physics, chemistry, finance, health, conversion)
+# Each run takes the next few lines. Edit freely, add your own.
+math | Percentage Calculator
+math | Percentage Change Calculator
+math | Fraction Calculator
+math | Square Root Calculator
+math | Exponent Calculator
+math | Quadratic Equation Solver
+math | GPA Calculator
+math | Average (Mean) Calculator
+math | Standard Deviation Calculator
+math | Ratio Calculator
+math | LCM and GCF Calculator
+math | Pythagorean Theorem Calculator
+math | Area of a Circle Calculator
+math | Slope Calculator
+math | Factorial Calculator
+math | Prime Factorization Calculator
+math | Scientific Notation Calculator
+math | Permutation and Combination Calculator
+physics | Speed Distance Time Calculator
+physics | Acceleration Calculator
+physics | Force Calculator (Newton's Second Law)
+physics | Kinetic Energy Calculator
+physics | Potential Energy Calculator
+physics | Free Fall Calculator
+physics | Ohm's Law Calculator
+physics | Electrical Power (Watts) Calculator
+physics | Density Calculator
+physics | Pressure Calculator
+physics | Momentum Calculator
+physics | Projectile Motion Calculator
+physics | Wavelength and Frequency Calculator
+chemistry | Molar Mass Calculator
+chemistry | Molarity Calculator
+chemistry | pH Calculator
+chemistry | Dilution Calculator
+chemistry | Ideal Gas Law Calculator
+chemistry | Percent Composition Calculator
+chemistry | Moles to Grams Calculator
+chemistry | Half-Life Calculator
+finance | Loan EMI Calculator
+finance | Compound Interest Calculator
+finance | Simple Interest Calculator
+finance | Discount Calculator
+finance | Sales Tax Calculator
+finance | Profit Margin Calculator
+finance | Markup Calculator
+finance | ROI Calculator
+finance | CAGR Calculator
+finance | Mortgage Calculator
+finance | Savings Goal Calculator
+finance | Hourly to Salary Calculator
+finance | Tip Calculator
+finance | Inflation Calculator
+finance | Break-Even Calculator
+health | BMI Calculator
+health | Calorie Calculator
+health | BMR Calculator
+health | Ideal Weight Calculator
+health | Heart Rate Zone Calculator
+health | Body Fat Calculator
+health | Water Intake Calculator
+health | Macro Calculator
+health | Running Pace Calculator
+conversion | Length Converter
+conversion | Weight Converter
+conversion | Temperature Converter
+conversion | Currency Converter
+conversion | Data Size Converter (MB to GB)
+conversion | Speed Converter
+conversion | Area Converter
+conversion | Volume Converter
+conversion | Time Converter
+conversion | Fuel Economy Converter
