@@ -1,0 +1,57 @@
+name: Promo content and video
+
+# Runs only when YOU press the button (Actions tab -> "Promo content and video" -> Run workflow).
+# To run it automatically every Monday, remove the # in front of the two schedule lines below.
+on:
+  workflow_dispatch:
+    inputs:
+      calculator:
+        description: "Calculator slug from promo_bot/calculators.json"
+        required: true
+        default: "gpa-calculator"
+  # schedule:
+  #   - cron: "0 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CALC: ${{ inputs.calculator || 'gpa-calculator' }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: promo_bot/requirements.txt
+
+      - name: Install ffmpeg and a font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install Python packages
+        run: pip install -r promo_bot/requirements.txt
+
+      - name: Step 1 - write posts, captions and the video script
+        env:
+          # Optional. Without this secret the bot uses built-in templates.
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python promo_bot/generate_content.py --calculator "$CALC"
+
+      - name: Step 2 - make the video
+        run: python promo_bot/make_video.py --calculator "$CALC"
+
+      - name: Save the results (download from the run page)
+        uses: actions/upload-artifact@v4
+        with:
+          name: promo-${{ env.CALC }}
+          path: promo_bot/output/${{ env.CALC }}/
+          retention-days: 30
