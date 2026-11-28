@@ -1,0 +1,48 @@
+name: Humpy SEO Bot
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Kaunsa kaam chalana hai"
+        type: choice
+        default: promo
+        options: [audit, content, keywords, promo, all]
+      calculators:
+        description: "Optional: calculator names, comma se alag (khali = agli rotation)"
+        required: false
+        default: ""
+  # Har hafte khud chalana ho to neeche ki 2 lines se '#' hata do:
+  # schedule:
+  #   - cron: "0 4 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run bot
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TASK: ${{ inputs.task || 'promo' }}
+          CALCULATORS: ${{ inputs.calculators }}
+          SITE_URL: https://humpycalculator.com
+        run: python seo_bot.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seo-bot-output
+          path: output/
+      - name: Save results to repo
+        run: |
+          git config user.name "seo-bot"
+          git config user.email "seo-bot@users.noreply.github.com"
+          git add output
+          git diff --staged --quiet || (git commit -m "Bot results (run ${{ github.run_number }})" && git push)
