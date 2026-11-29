@@ -12,18 +12,21 @@ money, and never changes your website.
 | `.github/workflows/promo-content.yml` | The button. Runs the two scripts on GitHub and saves the results |
 | `promo_bot/generate_all_content.py` | Step 1. One file for all 53 calculators: worked examples, posts, hooks, calendar, video scripts |
 | `promo_bot/make_video.py` | Step 2. Draws the animated videos, adds the voice and captions |
+| `promo_bot/package_results.py` | Step 3. Tidies everything into the simple `promo-ready` folder |
+| `promo_bot/style_guide.json` | Your style settings. Edit this file to teach the bot |
 | `promo_bot/requirements.txt` | Python packages |
 
-## What you get
+## What you get (kept simple)
+
+Download the artifact called **promo-ready**. It has only 3 things:
 
 ```
-output/calendar.csv            265 posts (5 per calculator), categories mixed
-output/summary.md              counts + things to double-check
-output/<slug>/content.md       posts, hooks, hashtags, FAQ ideas
-output/<slug>/video_short.mp4  about 15-25 s: hook, formula, example + answer, call to action
-output/<slug>/video_long.mp4   about 35-50 s: adds step-by-step working and a quick tip
-output/<slug>/thumbnail.png    cover image: calculator name + the answer
+START_HERE.txt   plain-English guide, list of videos, things to check
+posts.csv        every post, one per row (open in Excel or Google Sheets)
+videos/          NAME-short.mp4 (about 20 s), NAME-long.mp4 (about 45 s), NAME-cover.png
 ```
+
+A second download called **extra-details** holds the working files. Ignore it.
 
 ## How the videos work
 
@@ -40,13 +43,15 @@ output/<slug>/thumbnail.png    cover image: calculator name + the answer
 
 1. Put the files in your repo exactly like this (folder names matter):
    `.github/workflows/promo-content.yml`, `promo_bot/generate_all_content.py`,
-   `promo_bot/make_video.py`, `promo_bot/requirements.txt`.
+   `promo_bot/make_video.py`, `promo_bot/package_results.py`, `promo_bot/style_guide.json`,
+   `promo_bot/requirements.txt`.
    Delete any old `promo_bot/generate_content.py` and `promo_bot/calculators.json`.
 2. Actions tab -> **Promo content and video (all calculators)** -> Run workflow.
 3. Choose **scope** (`all`, one category, or `single` plus a slug like `gpa`),
-   **video_limit** (how many calculators get videos, default 3) and
+   **video_limit** (how many calculators get videos, default 3),
+   **video_start** (skip this many first, so run 2 can use 3 to continue) and
    **video_version** (`both`, `short` or `long`).
-4. Download the artifact when the run is green. Start with `calendar.csv`.
+4. When the run is green, scroll down and download **promo-ready**. Open `START_HERE.txt` first.
 
 Each calculator renders two videos and each takes roughly 1 to 3 minutes on
 GitHub, so start small and raise `video_limit` gradually.
@@ -80,19 +85,35 @@ Your site has 6 calculator pages, each holding 4 to 17 calculators behind a
 your whole Math page. Giving the biggest searches (GPA, CGPA, percentage, BMI,
 EMI) their own page is the most important step for ranking.
 
-## Training choices so far (the style the bot should follow)
+## Teaching the bot your style: `promo_bot/style_guide.json`
 
-- Language: English only for now. Tone: like a helpful teacher.
-- Posts: medium length, 3 to 4 lines.
-- Videos: clean animated explainer, short and long versions.
-- Still to decide: sample posts you like, which calculators to focus on first.
+Open this file in GitHub (pencil icon) and edit it. It is read on every run.
+
+| Setting | What it does |
+|---|---|
+| `language`, `tone`, `post_lines` | Your style choices (English, helpful teacher, 3 to 4 lines) |
+| `focus_first` | Calculators that go first in the calendar and in video order (now: gpa, cgpa, sgpa) |
+| `banned_words` | Words the bot must never use |
+| `extra_rules` | Any extra rules in plain English |
+| `good_examples` | Paste posts you like. The AI copies their style |
+| `bad_examples` | Paste posts you dislike. The AI avoids that style |
+| `brand_hashtag` | Added to every post |
+
+Honest limit: without a `GEMINI_API_KEY`, the bot uses built-in templates. They
+follow your tone, length, banned words and focus list, but they cannot learn from
+your example posts. Only the AI mode learns from `good_examples` / `bad_examples`.
+
+Style choices so far: English only, helpful-teacher tone, 3 to 4 line posts
+(finance and health posts get one extra disclaimer line), animated explainer
+videos in short and long versions.
 
 ## Roadmap
 
 - [x] Phase 1: GPA content and video
 - [x] Phase 2: content, calendar and videos for all 53 calculators
 - [x] Phase 3: animated explainer videos (short and long) with captions
-- [ ] Phase 4: `style_guide.md` so the bot learns your taste (examples, banned words)
+- [x] Phase 4: `style_guide.json` (tone, banned words, focus list, examples)
+- [ ] Phase 4b: add your liked example posts and test the AI mode on GitHub
 - [ ] Phase 5: dedicated pages for the top calculators (GPA first), with FAQ schema
 - [ ] Phase 6: fix the audit bot's "missing calculators" check; add Search Console data
 
@@ -107,7 +128,8 @@ EMI) their own page is the most important step for ranking.
 - Site structure: 6 category pages (math 11, physics 17, chemistry 4,
   finance 8, health 6, conversion 7 = 53 calculators), no separate calculator URLs.
 - Style choices: English only, helpful-teacher tone, 3-4 line posts, animated
-  explainer videos in short and long versions.
+  explainer videos in short and long versions. Focus calculators: gpa, cgpa, sgpa.
+  Posts are now 3-4 lines (5 for finance/health with a disclaimer line).
 - 2026-11-29: built animated video maker v3 (short and long, captions,
   thumbnail). Tested locally with silent video and a fake voice. The real
   voice and AI text still need a first run on GitHub.
