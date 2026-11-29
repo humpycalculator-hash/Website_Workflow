@@ -809,6 +809,28 @@ features beyond: a formula and a step-by-step solution.{cat['disclaimer'] and ' 
         return None
 
 
+
+TIPS = {
+    "math": ["Estimate first. A rough answer helps you spot mistakes.",
+             "Write the formula down before you start. It keeps your working neat.",
+             "Check your answer by working backwards when you can."],
+    "physics": ["Check your units before you calculate. Mixing units is the most common mistake.",
+                "Draw a quick sketch. It makes the numbers easier to place.",
+                "Ask yourself if the answer makes sense in real life."],
+    "chemistry": ["Check units and significant figures against your teacher's rules.",
+                  "Write formulas carefully. Capital letters matter.",
+                  "Write the units at every step of your working."],
+    "finance": ["These are estimates. Confirm important figures with your lender or an official source.",
+                "Compare a few options before you decide.",
+                "Fees and taxes can change the final number."],
+    "health": ["These are general estimates, not medical advice. Talk to a doctor for personal advice.",
+               "Treat the numbers as a starting point, not a rule.",
+               "Your own body can differ from population averages."],
+    "conversion": ["Check the units twice. Mixing them is the most common mistake.",
+                   "Round only at the end, so small errors do not add up.",
+                   "Write the unit next to every number."],
+}
+
 # ----------------------------------------------------------- video script
 UNITS = {"N": "newtons", "J": "joules", "W": "watts", "Pa": "pascals",
          "Hz": "hertz", "V": "volts", "A": "amperes", "kg": "kilograms",
@@ -837,9 +859,11 @@ def speakable(text):
                  "Rs ": "rupees ", "(": ", ", ")": ", "}.items():
         t = t.replace(k, v)
     t = re.sub(r"(\d+)/(\d+)", r"\1 over \2", t)
+    t = re.sub(r"\s+,", ",", t)
+    t = re.sub(r",\s*([.,])", r"\1", t)
     t = re.sub(r"(?<=\d)\s?(kcal|kg|km|MB|GB|mol|Pa|Hz|N|J|W|V|A|m|s|L|K)\b",
                lambda m: " " + UNITS[m.group(1)], t)
-    return re.sub(r"\s+", " ", t).strip()
+    return re.sub(r"\s+", " ", t).strip(" ,")
 
 
 def break_line(text, maxc=30):
@@ -873,27 +897,58 @@ def formula_lines(f):
     return lines
 
 
+def _beat(style, lines, say):
+    return {"style": style, "lines": lines, "say": say}
+
+
+def _scene(kind, title, beats):
+    return {"kind": kind, "title": title, "beats": beats}
+
+
 def build_video_script(c, inputs, steps, answer, hook):
+    """Version 2 script: a SHORT and a LONG animated explainer.
+
+    Each scene has beats. A beat shows one block on screen and says one line,
+    so what you see and what you hear always appear together.
+    """
     name = c["name"]
-    return {
-        "title": name,
-        "voice": "en-US-AriaNeural",
-        "slides": [
-            {"title": name, "lines": [hook], "voice": hook},
-            {"title": "The formula", "lines": formula_lines(c["formula"]),
-             "voice": "Here is the formula. " + speakable(c["formula"]) + "."},
-            {"title": "Example", "lines": inputs,
-             "voice": "Say we have. " + ". ".join(speakable(i) for i in inputs) + "."},
-            {"title": "The working", "lines": steps[:4],
-             "voice": "Now the working. " + ". ".join(speakable(s) for s in steps[:4]) + "."},
-            {"title": "The answer", "lines": [a.strip() for a in answer.split(", ")],
-             "voice": "The answer. " + speakable(answer) + "."},
-            {"title": "Try it free",
-             "lines": [f"Free {name}", "Formula and every step", "humpycalculator.com"],
-             "voice": f"Try the free {name} on Humpy Calculator, with the formula "
-                      "and every step shown."},
-        ],
-    }
+    tip = TIPS[c["category"]][sum(map(ord, c["slug"])) % 3]
+    ans_lines = [a.strip() for a in answer.split(", ")]
+    cta_lines = [f"Free {name}", "Formula and every step", "humpycalculator.com"]
+
+    hook_scene = _scene("hook", name, [_beat("hook", [hook], hook)])
+    formula_scene = _scene("formula", "The formula", [
+        _beat("formula", formula_lines(c["formula"]),
+              "The formula. " + speakable(c["formula"]) + ".")])
+    inputs_say = "Say we have. " + ". ".join(speakable(i) for i in inputs) + "."
+    answer_beat = _beat("answer", ans_lines, "The answer. " + speakable(answer) + ".")
+
+    short = [
+        hook_scene,
+        formula_scene,
+        _scene("example", "Example", [_beat("input", inputs, "Here is an example."), answer_beat]),
+        _scene("cta", "Try it free", [_beat("cta", cta_lines, f"Try it free on {BRAND}.")]),
+    ]
+
+    if len(inputs) <= 3:
+        input_beats = [_beat("input", [ln],
+                             ("Say we have. " if i == 0 else "") + speakable(ln) + ".")
+                       for i, ln in enumerate(inputs)]
+    else:
+        input_beats = [_beat("input", inputs, inputs_say)]
+    step_beats = [_beat("step", [st], speakable(st) + ".") for st in steps[:4]]
+    long = [
+        hook_scene,
+        formula_scene,
+        _scene("example", "Example", input_beats),
+        _scene("working", "The working", step_beats),
+        _scene("answer", "The answer", [answer_beat]),
+        _scene("tip", "Quick tip", [_beat("tip", [tip], tip)]),
+        _scene("cta", "Try it free", [_beat("cta", cta_lines,
+               f"Try the free {name} on {BRAND}. Every answer shows the formula and the steps.")]),
+    ]
+    return {"title": name, "category": c["category"], "voice": "en-US-AriaNeural",
+            "rate": "-4%", "versions": {"short": short, "long": long}}
 
 
 # ------------------------------------------------------------------ writing
