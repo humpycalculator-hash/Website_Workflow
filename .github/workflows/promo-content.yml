@@ -24,9 +24,21 @@ on:
         required: false
         default: ""
       video_limit:
-        description: "How many videos to render this run (0 = none, 53 = all). Text is always written for the whole scope."
+        description: "How many calculators to render videos for this run (0 = none, 53 = all). Text is always written for the whole scope."
         required: true
-        default: "6"
+        default: "3"
+      video_start:
+        description: "Skip this many calculators first. Use 3 after a run of 3 to continue with the next ones."
+        required: false
+        default: "0"
+      video_version:
+        description: "Which video versions to make"
+        type: choice
+        default: both
+        options:
+          - both
+          - short
+          - long
   # schedule:
   #   - cron: "0 5 * * 1"
 
@@ -40,17 +52,32 @@ jobs:
     env:
       SCOPE: ${{ inputs.scope || 'all' }}
       CALC: ${{ inputs.calculator || '' }}
-      VIDEO_LIMIT: ${{ inputs.video_limit || '6' }}
+      VIDEO_LIMIT: ${{ inputs.video_limit || '3' }}
+      VIDEO_VERSION: ${{ inputs.video_version || 'both' }}
+      VIDEO_START: ${{ inputs.video_start || '0' }}
     steps:
       - name: Get the code
         uses: actions/checkout@v4
+
+      - name: Check the files are in the right folders
+        run: |
+          missing=0
+          for f in promo_bot/requirements.txt promo_bot/generate_all_content.py promo_bot/make_video.py; do
+            if [ ! -f "$f" ]; then
+              echo "::error::Missing file: $f"
+              missing=1
+            fi
+          done
+          if [ "$missing" = "1" ]; then
+            echo "Files found in your repo:"
+            find . -path ./.git -prune -o -type f -print | head -60
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: promo_bot/requirements.txt
 
       - name: Install ffmpeg and a font
         run: |
@@ -66,17 +93,27 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python promo_bot/generate_all_content.py --scope "$SCOPE" --calculator "$CALC"
 
-      - name: Step 2 - render videos
+      - name: Step 2 - render animated videos
         run: |
           if [ "$VIDEO_LIMIT" = "0" ]; then
             echo "video_limit is 0, skipping videos"
           else
-            python promo_bot/make_video.py --limit "$VIDEO_LIMIT"
+            python promo_bot/make_video.py --start "$VIDEO_START" --limit "$VIDEO_LIMIT" --version "$VIDEO_VERSION"
           fi
 
-      - name: Save the results (download from the run page)
+      - name: Step 3 - tidy everything into one simple folder
+        run: python promo_bot/package_results.py
+
+      - name: Save the results - DOWNLOAD THIS ONE (promo-ready)
         uses: actions/upload-artifact@v4
         with:
-          name: promo-${{ env.SCOPE }}
-          path: promo_bot/output/
+          name: promo-ready
+          path: promo_bot/ready/
           retention-days: 30
+
+      - name: Save extra working files (you can ignore this download)
+        uses: actions/upload-artifact@v4
+        with:
+          name: extra-details
+          path: promo_bot/output/
+          retention-days: 7
