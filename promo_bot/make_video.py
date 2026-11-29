@@ -665,6 +665,8 @@ def main():
     ap.add_argument("--calculator", default="", help="render just this slug (e.g. gpa)")
     ap.add_argument("--limit", type=int, default=0,
                     help="max calculators to render this run (0 = all in output/_index.json)")
+    ap.add_argument("--start", type=int, default=0,
+                    help="skip this many calculators first (use it to continue where the last run stopped)")
     ap.add_argument("--version", default="both", choices=["short", "long", "both"])
     args = ap.parse_args()
     versions = ["short", "long"] if args.version == "both" else [args.version]
@@ -676,6 +678,7 @@ def main():
         if not index.exists():
             sys.exit("Run generate_all_content.py first (output/_index.json is missing).")
         slugs = json.loads(index.read_text(encoding="utf-8"))
+        slugs = slugs[args.start:]
         if args.limit > 0:
             slugs = slugs[:args.limit]
 
