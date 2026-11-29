@@ -638,7 +638,7 @@ def _():
       "What is a reference weight for your height?",
       "Devine formula (man): 50 kg + 2.3 kg per inch over 5 feet",
       verify="Uses the Devine formula. Confirm which formula your tool "
-             "uses, and edit the formula text in this file if different.")
+             "uses, and edit the formula text in generate_all_content.py if different.")
 def _():
     h_in = 175 / 2.54
     wt = 50 + 2.3 * (h_in - 60)
@@ -737,27 +737,82 @@ def hashtag(name):
     return "#" + re.sub(r"[^A-Za-z0-9]", "", name.title())
 
 
-BANNED = re.compile(r"#1\b|number one|\bbest\b|millions|guarantee|trusted by"
-                    r"|\b100% accurate", re.I)
+# ------------------------------------------------------------- style guide
+STYLE_FILE = ROOT / "style_guide.json"
+DEFAULT_STYLE = {
+    "language": "English", "tone": "like a helpful teacher", "post_lines": "3 to 4",
+    "brand_hashtag": "#HumpyCalculator", "focus_first": [],
+    "banned_words": ["best", "number one", "#1", "millions", "guarantee",
+                     "trusted by", "100% accurate"],
+    "extra_rules": [], "good_examples": [], "bad_examples": [],
+}
+
+
+def load_style():
+    style = dict(DEFAULT_STYLE)
+    if STYLE_FILE.exists():
+        try:
+            style.update(json.loads(STYLE_FILE.read_text(encoding="utf-8")))
+        except Exception as e:
+            print(f"[warn] could not read style_guide.json ({e}); using defaults",
+                  file=sys.stderr)
+    return style
+
+
+STYLE = load_style()
+BANNED = re.compile("|".join(r"(?<!\w)" + re.escape(w) + r"(?!\w)"
+                             for w in STYLE["banned_words"]) or r"(?!x)x", re.I)
+
+
+def tip_for(c):
+    return TIPS[c["category"]][sum(map(ord, c["slug"])) % 3]
 
 
 def template_content(c, cat, inputs, steps, answer, link):
-    name, d = c["name"], cat["disclaimer"]
-    ex = ", ".join(inputs)
-    posts = [
-        f"{c['question']} Use the free {name} on {BRAND} and see the formula "
-        f"and every step.{d} {link}",
-        f"Example: {ex}. Result: {answer}. Try your own numbers.{d} {link}",
-        f"{cat['angle'].format(name=name)}{d} {link}",
-        f"Formula to remember: {c['formula']}. Plug in your own values with "
-        f"the free {name}.{d} {link}",
-        f"Every answer on {BRAND} comes with the formula and a step-by-step "
-        f"solution. Try the {name}.{d} {link}",
+    """Teacher-style posts, 3 to 4 short lines each (no AI needed)."""
+    name, d = c["name"], cat["disclaimer"].strip()
+    ex = "; ".join(inputs[:3])
+    angle = cat["angle"].format(name=name)
+    blocks = [
+        [f"Quick lesson: {c['question']}",
+         f"The formula: {c['formula']}.",
+         f"Example: {answer}.",
+         f"Try your own numbers on the free {name} and see every step: {link}"],
+        ["Let's work one out together.",
+         f"Given: {ex}.",
+         f"Result: {answer}.",
+         f"Now try your own values on the free {name}: {link}"],
+        [angle]
+        + ([] if d else [f"Tip: {tip_for(c)}"])
+        + [f"Open the {name} on {BRAND}: {link}"],
+        ["Formula to remember:",
+         f"{c['formula']}.",
+         f"Plug in your own values with the free {name}.",
+         f"Every answer shows the working: {link}"],
+        [f"Question for students: {c['question']}",
+         f"Hint: start with {c['formula']}.",
+         f"Work it out, then check your answer on the free {name}: {link}"],
     ]
+    posts = ["\n".join(b + ([d] if d else [])) for b in blocks]
     hooks = [c["question"],
              f"Here is how the {name} works in under a minute.",
              f"Stop guessing. See every step of the {name}."]
     return posts, hooks
+
+
+def style_rules_text():
+    st = STYLE
+    parts = [f"Language: {st['language']}.", f"Tone: {st['tone']}.",
+             f"Each post is {st['post_lines']} short lines, separated by line breaks."]
+    if st.get("extra_rules"):
+        parts.append("Extra rules: " + "; ".join(st["extra_rules"]) + ".")
+    if st.get("good_examples"):
+        parts.append("Posts the owner LIKES (copy the style, not the words):\n"
+                     + "\n---\n".join(st["good_examples"][:6]))
+    if st.get("bad_examples"):
+        parts.append("Posts the owner DISLIKES (avoid this style):\n"
+                     + "\n---\n".join(st["bad_examples"][:4]))
+    return "\n".join(parts)
 
 
 def ai_content(c, cat, inputs, steps, answer, link):
@@ -766,6 +821,7 @@ def ai_content(c, cat, inputs, steps, answer, link):
         return None
     import requests
     model = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
+    banned = ", ".join(f"'{w}'" for w in STYLE["banned_words"])
     prompt = f"""Write social media copy for a free website called {BRAND}.
 Calculator: {c['name']} ({cat['label']}). Audience: students and everyday users.
 Link to include in every post: {link}
@@ -774,11 +830,15 @@ formula: {c['formula']}
 example inputs: {inputs}
 working: {steps}
 answer: {answer}
-Return ONLY JSON: {{"posts": [5 different posts, max 300 characters each,
-each includes the link], "hooks": [3 spoken hooks, max 12 words each]}}.
-Rules: friendly, simple English. No fake statistics. Never use the words
-'best', 'number one', '#1', 'millions' or 'guarantee'. Do not promise
-features beyond: a formula and a step-by-step solution.{cat['disclaimer'] and ' Finish each post with: ' + cat['disclaimer'].strip()}"""
+
+STYLE GUIDE
+{style_rules_text()}
+
+Return ONLY JSON: {{"posts": [5 different posts, each a single string with \\n line breaks and the link],
+"hooks": [3 spoken hooks, max 12 words each]}}.
+Rules: no fake statistics. Never use these words: {banned}.
+Do not promise features beyond: a formula and a step-by-step solution.
+{('Finish each post with this line: ' + cat['disclaimer'].strip()) if cat['disclaimer'] else ''}"""
     try:
         r = requests.post(
             "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -796,8 +856,11 @@ features beyond: a formula and a step-by-step solution.{cat['disclaimer'] and ' 
         if len(posts) < 5 or len(hooks) < 3:
             raise ValueError("too few items")
         for p in posts[:5]:
+            n_lines = len([ln for ln in p.splitlines() if ln.strip()])
             if link not in p:
                 raise ValueError("post is missing the link")
+            if not 3 <= n_lines <= 6:
+                raise ValueError(f"post has {n_lines} lines")
             if BANNED.search(p):
                 raise ValueError("banned wording")
         if any(BANNED.search(h) for h in hooks):
@@ -807,7 +870,6 @@ features beyond: a formula and a step-by-step solution.{cat['disclaimer'] and ' 
         print(f"[warn] AI failed for {c['slug']} ({e}); using templates",
               file=sys.stderr)
         return None
-
 
 
 TIPS = {
@@ -912,7 +974,7 @@ def build_video_script(c, inputs, steps, answer, hook):
     so what you see and what you hear always appear together.
     """
     name = c["name"]
-    tip = TIPS[c["category"]][sum(map(ord, c["slug"])) % 3]
+    tip = tip_for(c)
     ans_lines = [a.strip() for a in answer.split(", ")]
     cta_lines = [f"Free {name}", "Formula and every step", "humpycalculator.com"]
 
@@ -965,7 +1027,7 @@ def write_calc(c, mode_pref):
     mode = "ai" if result else "template"
     posts, hooks = result or template_content(c, cat, inputs, steps, answer, link)
 
-    tags = cat["hashtags"] + [hashtag(c["name"])]
+    tags = cat["hashtags"] + [hashtag(c["name"])] + ([STYLE["brand_hashtag"]] if STYLE.get("brand_hashtag") else [])
     faqs = [
         {"q": f"How do I use the {c['name']}?",
          "a": f"Open the {cat['label']} calculators, select {c['name'].replace(' Calculator', '')} "
@@ -998,9 +1060,11 @@ def write_calc(c, mode_pref):
 
 
 def interleave(packs):
-    """Mix categories so neighbouring posts are about different topics."""
+    """Focus calculators first, then mix categories so neighbours differ."""
+    focus = [p for slug in STYLE.get("focus_first", []) for p in packs if p["slug"] == slug]
+    rest = [p for p in packs if p not in focus]
     queues = OrderedDict()
-    for p in packs:
+    for p in rest:
         queues.setdefault(p["category"], deque()).append(p)
     out = []
     while queues:
@@ -1008,7 +1072,7 @@ def interleave(packs):
             out.append(queues[k].popleft())
             if not queues[k]:
                 del queues[k]
-    return out
+    return focus + out
 
 
 def main():
