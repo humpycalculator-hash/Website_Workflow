@@ -1,16 +1,25 @@
-"""Daily animated promo Reel for the calculators on your website.
+"""Humpy Calculator - AI Ad Agent.
 
-Run:  python main.py
-Needs: config.json and calculators.csv next to this file.
-Flow:  next calculator -> Gemini writes promo script -> voiceover (4 scenes)
-       -> Chromium renders the animation frame by frame -> FFmpeg makes MP4
-       -> sent to your Telegram (and saved as a GitHub artifact).
+One run = one finished ad:
+  1. PLAN     pick the next calculator, language, voice and ad angle
+  2. WRITE    Gemini writes the script; the agent checks it (numbers, length,
+              language, banned claims) and makes the model rewrite it if needed
+  3. VOICE    neural voice-over -> cleaned, compressed, loudness-normalised
+  4. SOUND    synthesized sound effects + music bed, mixed under the voice
+  5. RENDER   Chromium draws every frame of the cartoon ad in 4K (2160x3840)
+  6. CHECK    ffprobe verifies resolution, length and audio
+  7. DELIVER  video + caption + QA report to your Telegram
+
+Run:  python main.py        (needs config.json and calculators.csv beside it)
+Env:  GEMINI_API_KEY (required), TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID (optional),
+      QUALITY=4k|1080p, FORCE_LANG=hindi|urdu|english, FORCE_INDEX=<row number>
 """
 import asyncio
 import csv
 import datetime
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -23,54 +32,79 @@ WORK = OUT / "work"
 LOG = ROOT / "posts_log.csv"
 CFG = json.load(open(ROOT / "config.json", encoding="utf-8"))
 
+QUALITY = (os.getenv("QUALITY") or CFG.get("quality", "4k")).strip().lower()
+SCALE = 2 if QUALITY == "4k" else 1          # 1080x1920 x SCALE  ->  2160x3840 for 4K
+
 LANGS = {
-    "hindi": {"label": "Hindi, written in Devanagari script", "voice": "hi-IN-SwaraNeural", "gtts": "hi"},
-    "urdu": {"label": "Urdu, written in Urdu (Perso-Arabic) script", "voice": "ur-PK-UzmaNeural", "gtts": "ur"},
-    "english": {"label": "English", "voice": "en-US-AriaNeural", "gtts": "en"},
+    "hindi": {"label": "Hindi, written in Devanagari script", "gtts": "hi", "rate": "+4%",
+              "voices": ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"], "script": r"[\u0900-\u097F]"},
+    "urdu": {"label": "Urdu, written in Urdu (Perso-Arabic) script", "gtts": "ur", "rate": "+4%",
+             "voices": ["ur-PK-AsadNeural", "ur-PK-UzmaNeural"], "script": r"[\u0600-\u06FF]"},
+    "english": {"label": "English", "gtts": "en", "rate": "+6%",
+                "voices": ["en-US-AndrewNeural", "en-US-AriaNeural"], "script": None},
 }
+
+# The agent rotates ad angles so daily videos never feel repeated.
+ANGLES = [
+    ("pain point", "open with a relatable frustration this calculator removes"),
+    ("speed challenge", "'solve it in 10 seconds' energy, fast and punchy"),
+    ("student life", "speak to students with exams, assignments and deadlines"),
+    ("common mistake", "people often get this wrong by hand; show it done right, with steps"),
+    ("did you know", "start with a surprising fact connected to the topic"),
+    ("everyday life", "a real situation where a normal person needs this answer"),
+]
+
+BANNED = re.compile(r"\b(best|number one|no\.? ?1|#1|guarantee\w*|100 ?%|miracle|cure[sd]?)\b", re.I)
 
 
 def run(cmd):
     try:
         return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
     except subprocess.CalledProcessError as e:
-        print(e.stderr[-2000:])
+        print(e.stderr[-2500:])
         raise
 
 
-# ---------------------------------------------------------------- 1. pick
-def pick():
+# ================================================================ 1. PLAN
+def plan_brief():
     rows = [r for r in csv.DictReader(open(ROOT / "calculators.csv", encoding="utf-8-sig")) if r.get("name")]
     if not LOG.exists():
-        LOG.write_text("date,index,language,calculator,title\n", encoding="utf-8")
+        LOG.write_text("date,index,language,calculator,angle,hook\n", encoding="utf-8")
     done = sum(1 for _ in open(LOG, encoding="utf-8")) - 1
+    test = bool(os.getenv("FORCE_INDEX") or os.getenv("FORCE_LANG"))   # manual test runs are not logged
     n = int(os.getenv("FORCE_INDEX") or done)
     langs = CFG["languages"]
-    lang = os.getenv("FORCE_LANG") or langs[(n + n // len(rows)) % len(langs)]
-    return n, rows[n % len(rows)], lang
+    lang = (os.getenv("FORCE_LANG") or langs[(n + n // len(rows)) % len(langs)]).strip().lower()
+    if lang not in LANGS:
+        raise SystemExit(f"Unknown language '{lang}'. Use hindi, urdu or english.")
+    angle = ANGLES[n % len(ANGLES)]
+    return {"n": n, "row": rows[n % len(rows)], "lang": lang, "angle": angle, "test": test}
 
 
-# ---------------------------------------------------------------- 2. script
-def write_script(row, lang):
+# ================================================================ 2. WRITE + SELF-CHECK
+def write_script(brief, feedback):
+    row, lang, (angle, angle_hint) = brief["row"], brief["lang"], brief["angle"]
     given_in = (row.get("example_inputs") or "").strip()
     given_out = (row.get("example_result") or "").strip()
     if given_in and given_out:
-        example = (f"Use EXACTLY this example (translate the labels only, keep the numbers):\n"
+        example = (f"Use EXACTLY this example (translate the labels only, keep every number):\n"
                    f"inputs: {given_in}\nresult: {given_out}")
     else:
         example = ("Invent a simple, realistic example with 2-3 inputs and easy round numbers. "
                    "Calculate the result very carefully and double-check the arithmetic.")
     en_field = ('\n "english_subtitles": ["4 short English lines, one per scene, translating the four narrations"],'
                 if lang != "english" and CFG.get("bilingual", True) else "")
-    prompt = f"""You write short promo scripts for an animated vertical video (Instagram Reel, about 25 seconds) that promotes one free online calculator.
-Website: {CFG['site_name']}
+    fix = ("\nYour previous attempt was rejected. Fix ALL of these problems:\n- " + "\n- ".join(feedback)
+           if feedback else "")
+    prompt = f"""You are the creative director of an ad agency writing a short vertical video ad (Instagram Reel, about 25 seconds) for ONE free online calculator.
+Website: {CFG['site_name']}  ({CFG['site_url']})
 Calculator: {row['name']}  (category: {row.get('category', '')})
 What it does: {row.get('description', '')}
-Language for ALL text and narration: {LANGS[lang]['label']}. Natural, friendly spoken style. Digits stay as 0-9.
+Ad angle: {angle} - {angle_hint}.
+Language for ALL text and narration: {LANGS[lang]['label']}.
 {example}
-Rules: no fake claims, no "number one", no guarantees, no testimonials. Mention the website name once, in the last scene.
-The site shows the formula and a step-by-step solution for every answer, and nothing you type leaves the browser: you may mention one of these, never invent other features.
-For health and finance calculators call results an estimate and never give medical or financial advice.
+Voice-over rules: the narration is read aloud by a voice actor. Short, natural spoken sentences. Say numbers the way a person says them aloud, spelled out as words in the target language (never digits) and say units in full. The on-screen inputs and result keep digits 0-9.
+Claim rules: no fake claims, no "best", no "number one", no guarantees, no testimonials. Mention the website name once, in the last scene. The site shows the formula and a step-by-step solution for every answer, and nothing you type leaves the browser: you may mention one of these, never invent other features. For health and finance, call results an estimate and never give medical or financial advice.{fix}
 Return ONLY JSON in this shape:
 {{"hook_text": "max 9 words, a relatable problem or question shown on screen",
  "hook_narration": "8-14 words, spoken",
@@ -83,7 +117,6 @@ Return ONLY JSON in this shape:
  "caption": "engaging Instagram caption, ends with a question",{en_field}
  "hashtags": ["#..."]}}
 Use at most 3 inputs. 10-14 hashtags."""
-    # Tries current free-tier models in order; if one is retired (404) it moves to the next.
     models = [m for m in [os.getenv("GEMINI_MODEL"), "gemini-3.5-flash", "gemini-3.5-flash-lite",
                           "gemini-flash-latest"] if m]
     last = None
@@ -103,20 +136,107 @@ Use at most 3 inputs. 10-14 hashtags."""
             last = r
             continue
         r.raise_for_status()
-        print("script written by", model)
-        return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+        data = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+        return data[0] if isinstance(data, list) else data
     last.raise_for_status()
 
 
-# ---------------------------------------------------------------- 3. voice
-def tts(text, lang, path):
+def nums(text):
+    return {x.replace(",", "").rstrip(".") for x in re.findall(r"\d[\d,]*\.?\d*", str(text))}
+
+
+def example_parts(row):
+    ex_in = (row.get("example_inputs") or "").strip()
+    ex_out = (row.get("example_result") or "").strip()
+    if not (ex_in and "=" in ex_out):
+        return None
+    items = [x.split("=", 1) for x in ex_in.split(";") if "=" in x]
+    label, value = ex_out.split("=", 1)
+    return items, label.strip(), value.strip()
+
+
+def qa_script(d, brief):
+    """The agent's own review. Returns a list of problems (empty = approved)."""
+    lang, row = brief["lang"], brief["row"]
+    need = ["hook_text", "hook_narration", "demo_narration", "inputs", "result_label", "result_value",
+            "result_narration", "cta_narration", "caption", "hashtags"]
+    miss = [k for k in need if not d.get(k)]
+    if miss:
+        return [f"missing fields: {', '.join(miss)}"]
+    issues = []
+    ins = d["inputs"]
+    if not (isinstance(ins, list) and 1 <= len(ins) <= 3 and
+            all(isinstance(i, dict) and i.get("label") and i.get("value") for i in ins)):
+        return ["inputs must be a list of 1-3 items, each with label and value"]
+    narr_keys = ["hook_narration", "demo_narration", "result_narration", "cta_narration"]
+    for k in narr_keys:
+        w = len(str(d[k]).split())
+        if not 6 <= w <= 32:
+            issues.append(f"{k} has {w} words (needs about 8-25)")
+        if re.search(r"\d", str(d[k])):
+            issues.append(f"{k} contains digits: spell numbers out as spoken words")
+    if len(str(d["hook_text"]).split()) > 10:
+        issues.append("hook_text must be at most 10 words")
+    pat = LANGS[lang]["script"]
+    texts = [str(d[k]) for k in narr_keys] + [str(d["hook_text"])]
+    if pat and not all(re.search(pat, t) for t in texts):
+        issues.append(f"all narration and hook_text must be written in {LANGS[lang]['label']}")
+    if lang == "english" and any(re.search(r"[\u0900-\u097F\u0600-\u06FF]", t) for t in texts):
+        issues.append("English videos must not contain Hindi or Urdu script")
+    if BANNED.search(" ".join(texts + [str(d["caption"])])):
+        issues.append("remove banned claim words (best, number one, guarantee, 100%, miracle, cure)")
+    if not (isinstance(d["hashtags"], list) and len(d["hashtags"]) >= 8):
+        issues.append("need at least 8 hashtags")
+    if lang != "english" and CFG.get("bilingual", True):
+        en = d.get("english_subtitles")
+        if not (isinstance(en, list) and len(en) >= 4):
+            issues.append("english_subtitles must be a list of 4 English lines")
+    ex = example_parts(row)
+    if ex:
+        items, _, value = ex
+        shown = nums(" ".join(str(i["value"]) for i in ins))
+        want = nums(" ".join(v for _, v in items))
+        if not want <= shown or not nums(value) <= nums(d["result_value"]):
+            issues.append("numbers differ from the required example (numbers)")
+    return issues
+
+
+def apply_example(d, row):
+    """Last resort: put the verified numbers from calculators.csv into the script."""
+    ex = example_parts(row)
+    if not ex:
+        return False
+    items, label, value = ex
+    d["inputs"] = [{"label": a.strip(), "value": b.strip()} for a, b in items][:3]
+    d["result_label"], d["result_value"] = label, value
+    return True
+
+
+# ================================================================ 3. VOICE
+def synth_voice(text, lang, path):
+    cfg = LANGS[lang]
+    voices = CFG.get("voices", {}).get(lang) or cfg["voices"]
+    voices = [voices] if isinstance(voices, str) else voices
+    rate = CFG.get("voice_rate", {}).get(lang, cfg["rate"])
     try:
         import edge_tts
-        asyncio.run(edge_tts.Communicate(text, LANGS[lang]["voice"]).save(str(path)))
-    except Exception as e:  # cloud IPs are sometimes blocked -> fallback
-        print("edge-tts failed, using gTTS:", e)
-        from gtts import gTTS
-        gTTS(text, lang=LANGS[lang]["gtts"]).save(str(path))
+        for v in voices:
+            try:
+                asyncio.run(edge_tts.Communicate(text, v, rate=rate).save(str(path)))
+                if path.exists() and path.stat().st_size > 1000:
+                    return v
+            except Exception as e:
+                print(f"voice {v} failed: {e}")
+    except ImportError:
+        pass
+    from gtts import gTTS   # cloud IPs are sometimes blocked by Microsoft -> fallback
+    gTTS(text, lang=cfg["gtts"]).save(str(path))
+    return "gTTS"
+
+
+VOICE_FX = ("silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB,"
+            "highpass=f=75,lowpass=f=12500,acompressor=threshold=0.1:ratio=3:attack=5:release=90:makeup=2,"
+            "alimiter=limit=0.92")
 
 
 def duration(path):
@@ -124,7 +244,7 @@ def duration(path):
                       "-of", "csv=p=0", str(path)]).strip())
 
 
-# ---------------------------------------------------------------- 4. render
+# ================================================================ 4. RENDER (4K)
 HTML = r"""<!doctype html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1080px;height:1920px;overflow:hidden;background:#000}
@@ -290,7 +410,8 @@ if(D.rtl)document.body.dir='rtl';
 function h(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function a(e,delay,kind){e.dataset.in=delay;e.dataset.kind=kind||'up';e.style.opacity=0;return e}
 const $=id=>document.getElementById(id);
-const stage=$('stage'),prog=$('prog'),wipe=$('wipe'),grain=$('grain'),cf=$('cvf').getContext('2d');
+const DPR=D.dpr||1;const cvf=$('cvf');cvf.width=1080*DPR;cvf.height=1920*DPR;const cf=cvf.getContext('2d');cf.setTransform(DPR,0,0,DPR,0,0);
+const stage=$('stage'),prog=$('prog'),wipe=$('wipe'),grain=$('grain');
 
 (function(){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),im=x.createImageData(128,128),g=mulberry32(7);
  for(let i=0;i<im.data.length;i+=4){const v=g()*255;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255}
@@ -488,34 +609,58 @@ window.render(0);
 </script></body></html>"""
 
 
-def render_video(data, audio, out):
+class SlowRender(Exception):
+    pass
+
+
+def render_video(data, audio, out, scale):
+    """Draws every frame in Chromium (device scale factor = 4K) and pipes it into FFmpeg."""
     from playwright.sync_api import sync_playwright
     fps = int(CFG.get("fps", 30))
     frames = int(data["total"] * fps)
+    budget = float(CFG.get("max_render_minutes", 40))
     html = HTML.replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
+    vf = ("scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p")
+    level = "5.1" if scale > 1 else "4.2"
     ff = subprocess.Popen(
         ["ffmpeg", "-y", "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(fps), "-i", "-",
-         "-i", str(audio), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", str(out)],
+         "-i", str(audio), "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", "17" if scale > 1 else "18",
+         "-profile:v", "high", "-level", level, "-pix_fmt", "yuv420p",
+         "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+         "-r", str(fps), "-g", str(fps * 2), "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
+         "-shortest", "-movflags", "+faststart", str(out)],
         stdin=subprocess.PIPE, stderr=open(WORK / "ffmpeg.log", "wb"))
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": 1080, "height": 1920})
-        page.set_content(html, wait_until="load")
-        page.evaluate("document.fonts.ready.then(() => true)")
-        for f in range(frames):
-            page.evaluate("t => window.render(t)", f / fps)
-            ff.stdin.write(page.screenshot(type="jpeg", quality=92))
-            if f % 150 == 0:
-                print(f"frame {f}/{frames}", flush=True)
-        browser.close()
+    t_start = time.time()
+    browser = None
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=["--font-render-hinting=none"])
+            page = browser.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=scale)
+            page.set_content(html, wait_until="load")
+            page.evaluate("document.fonts.ready.then(() => true)")
+            for f in range(frames):
+                page.evaluate("t => window.render(t)", f / fps)
+                ff.stdin.write(page.screenshot(type="jpeg", quality=95))
+                if f == 20 and scale > 1:      # speed check: fall back to 1080p if 4K would take too long
+                    per = (time.time() - t_start) / 21
+                    print(f"4K speed: {per:.2f}s/frame -> about {per * frames / 60:.0f} min for {frames} frames", flush=True)
+                    if per * frames / 60 > budget:
+                        raise SlowRender(f"projected {per * frames / 60:.0f} min > {budget:.0f} min budget")
+                if f % 150 == 0:
+                    print(f"frame {f}/{frames}  ({(time.time() - t_start) / 60:.1f} min)", flush=True)
+            browser.close()
+    except BaseException:
+        ff.kill()
+        raise
     ff.stdin.close()
     if ff.wait() != 0:
-        print((WORK / "ffmpeg.log").read_text()[-2000:])
+        print((WORK / "ffmpeg.log").read_text()[-2500:])
         raise RuntimeError("ffmpeg failed")
+    print(f"render finished in {(time.time() - t_start) / 60:.1f} min")
 
 
-# ---------------------------------------------------------------- sound design
+
+# ================================================================ 5. SOUND DESIGN + MASTERING
 SND = {  # synthesized with FFmpeg only: no downloads, no copyright issues
     "tick": ("sine=f=2400:d=0.03:r=44100", "afade=t=out:st=0.01:d=0.02,volume=3"),
     "click": ("sine=f=900:d=0.06:r=44100", "afade=t=out:st=0.02:d=0.04,volume=4"),
@@ -586,47 +731,125 @@ def build_audio(voice, timing, inputs, total):
         cmd += ["-i", str(WORK / "music.wav")]
         parts.append(f"[{len(extra) + 1}:a]volume=0.12[m]")
         extra.append("[m]")
-    if not extra:
-        return voice
     mix = WORK / "mix.wav"
-    parts.append(f"[v]{''.join(extra)}amix=inputs={len(extra) + 1}:normalize=0:duration=first,alimiter=limit=0.95[o]")
+    master = "alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11"
+    if extra:
+        parts.append(f"[v]{''.join(extra)}amix=inputs={len(extra) + 1}:normalize=0:duration=first,{master}[o]")
+    else:
+        parts = [f"[0:a]{master}[o]"]
     run(cmd + ["-filter_complex", ";".join(parts), "-map", "[o]", "-ar", "44100", "-ac", "2", str(mix)])
     return mix
 
 
-# ---------------------------------------------------------------- main
+# ================================================================ 6. CHECK
+def qa_video(path, width, height):
+    info = json.loads(run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)]))
+    v = next(s for s in info["streams"] if s["codec_type"] == "video")
+    audio = [s for s in info["streams"] if s["codec_type"] == "audio"]
+    issues, dur = [], float(info["format"]["duration"])
+    if (v["width"], v["height"]) != (width, height):
+        issues.append(f"resolution is {v['width']}x{v['height']}, expected {width}x{height}")
+    if not 12 <= dur <= 40:
+        issues.append(f"duration {dur:.1f}s is outside 12-40s")
+    mean = None
+    if not audio:
+        issues.append("no audio track")
+    else:
+        err = subprocess.run(["ffmpeg", "-i", str(path), "-vn", "-af", "volumedetect", "-f", "null", "-"],
+                             capture_output=True, text=True).stderr
+        m = re.search(r"mean_volume: (-?[\d.]+) dB", err)
+        mean = float(m.group(1)) if m else None
+        if mean is not None and mean < -35:
+            issues.append(f"audio is too quiet (mean {mean} dB)")
+    return {"resolution": f"{v['width']}x{v['height']}", "seconds": round(dur, 1),
+            "size_mb": round(Path(path).stat().st_size / 1e6, 1), "mean_volume_db": mean, "issues": issues}
+
+
+# ================================================================ 7. DELIVER
+def deliver(brief, video, caption, report, preview):
+    tok, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
+    if not tok or not chat:
+        print("Telegram not configured; download the ad from the Actions artifact.")
+        return
+    base = f"https://api.telegram.org/bot{tok}"
+    send = video if Path(video).stat().st_size <= 49e6 else preview     # Telegram bots accept up to 50 MB
+    title = f"{brief['row']['name']} ({brief['lang']}, {brief['angle'][0]})"
+    if send == preview and video != preview:
+        title += " - 1080p preview, the 4K file is in the GitHub artifact"
+    with open(send, "rb") as f:
+        requests.post(f"{base}/sendVideo", data={"chat_id": chat, "caption": title[:900]},
+                      files={"video": f}, timeout=600).raise_for_status()
+    problems = report["script_issues"] + report["video_qa"]["issues"] + report["notes"]
+    qa = "QA passed" if not problems else "REVIEW BEFORE POSTING:\n- " + "\n- ".join(problems)
+    stats = (f"{report['video_qa']['resolution']} | {report['video_qa']['seconds']}s | "
+             f"voice: {report['voice']}")
+    requests.post(f"{base}/sendMessage", data={"chat_id": chat, "text": f"{caption}\n\n---\n{qa}\n{stats}"[:4000]},
+                  timeout=60)
+
+
+# ================================================================ MAIN
 def main():
-    n, row, lang = pick()
-    print(f"#{n}: {row['name']} [{lang}]")
+    brief = plan_brief()
+    n, row, lang = brief["n"], brief["row"], brief["lang"]
+    print(f"AD BRIEF #{n}: {row['name']} | {lang} | angle: {brief['angle'][0]} | quality: {QUALITY}")
     OUT.mkdir(exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
+    notes = []
 
-    d = write_script(row, lang)
+    # ---- write + self-review (up to 3 attempts)
+    d, issues, feedback = None, [], []
+    for attempt in range(1, 4):
+        try:
+            cand = write_script(brief, feedback)
+            problems = qa_script(cand, brief)
+        except Exception as e:
+            cand, problems = None, [f"script error: {e}"]
+        print(f"script attempt {attempt}: {'approved' if not problems else problems}")
+        if cand is not None:
+            d, issues = cand, problems
+        if not problems:
+            break
+        feedback = problems
+    if d is None or any(i.startswith("missing") or i.startswith("inputs must") for i in issues):
+        raise RuntimeError(f"could not get a usable script: {issues}")
+    if any("(numbers)" in i for i in issues) and apply_example(d, row):
+        notes.append("AI numbers did not match your example, so the verified example numbers were used")
+        issues = [i for i in issues if "(numbers)" not in i]
+    if not example_parts(row):
+        notes.append("no example in calculators.csv: check the on-screen numbers before posting")
+
+    # ---- voice-over, scene by scene
     inputs = d["inputs"][:3]
     plan = [(d["hook_narration"], 3.4),
             (d["demo_narration"], 1.4 + 1.3 * len(inputs) + 0.9),
             (d["result_narration"], 4.4),
             (d["cta_narration"], 4.8)]
-
-    timing, wavs, t0 = [], [], 0.0
+    timing, wavs, t0, voice_used = [], [], 0.0, ""
     for i, (text, min_dur) in enumerate(plan):
-        mp3, wav = WORK / f"a{i}.mp3", WORK / f"a{i}.wav"
-        tts(text, lang, mp3)
-        dur = max(duration(mp3) + 0.7, min_dur)
-        run(["ffmpeg", "-y", "-i", str(mp3), "-af", f"apad=whole_dur={dur:.3f}",
-             "-ar", "44100", "-ac", "2", str(wav)])
+        raw, vwav, wav = WORK / f"a{i}.mp3", WORK / f"v{i}.wav", WORK / f"a{i}.wav"
+        voice_used = synth_voice(text, lang, raw)
+        run(["ffmpeg", "-y", "-i", str(raw), "-af", VOICE_FX, "-ar", "44100", "-ac", "2", str(vwav)])
+        dur = max(duration(vwav) + 0.7, min_dur)
+        run(["ffmpeg", "-y", "-i", str(vwav), "-af", f"apad=whole_dur={dur:.3f}", "-ar", "44100", "-ac", "2", str(wav)])
         timing.append({"start": round(t0, 3), "dur": round(dur, 3)})
         wavs.append(wav)
         t0 += dur
     (WORK / "list.txt").write_text("".join(f"file '{w.name}'\n" for w in wavs))
-    audio = WORK / "audio.wav"
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(WORK / "list.txt"), "-c", "copy", str(audio)])
+    voice_track = WORK / "audio.wav"
+    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(WORK / "list.txt"), "-c", "copy", str(voice_track)])
+
+    # ---- sound design + loudness mastering
+    audio = voice_track
+    try:
+        audio = build_audio(voice_track, timing, inputs, t0)
+    except Exception as e:
+        notes.append(f"sound design failed, voice only: {e}")
+        print(notes[-1])
 
     en = d.get("english_subtitles")
-    narr_en = [str(x) for x in en[:4]] if isinstance(en, list) and len(en) >= 4 and lang != "english" else None
     data = {
-        "cat": (row.get("category") or "math").strip().lower(),
-        "narr_en": narr_en,
+        "dpr": SCALE, "cat": (row.get("category") or "math").strip().lower(),
+        "narr_en": [str(x) for x in en[:4]] if isinstance(en, list) and len(en) >= 4 and lang != "english" else None,
         "site_tag": CFG.get("site_tagline", ""),
         "rtl": lang == "urdu", "colors": CFG["colors"], "emoji": row.get("emoji") or "🧮",
         "calc_name": row["name"], "hook_text": d["hook_text"], "inputs": inputs,
@@ -637,24 +860,46 @@ def main():
         "site_name": CFG["site_name"], "site_url": CFG["site_url"],
         "scenes": timing, "total": round(t0, 3),
     }
-    final = OUT / "final.mp4"
-    try:
-        audio = build_audio(audio, timing, inputs, t0)
-    except Exception as e:  # never fail the video because of sound effects
-        print("sound design failed, using voice only:", e)
-    render_video(data, audio, final)
 
+    # ---- render (4K, automatic 1080p fallback if the machine is too slow)
+    final = OUT / ("ad_4k.mp4" if SCALE > 1 else "ad_1080p.mp4")
+    scale = SCALE
+    try:
+        render_video(data, audio, final, scale)
+    except SlowRender as e:
+        notes.append(f"4K was too slow on this machine ({e}); rendered in 1080p instead")
+        print(notes[-1])
+        scale, data["dpr"] = 1, 1
+        final = OUT / "ad_1080p.mp4"
+        render_video(data, audio, final, 1)
+    W, H = 1080 * scale, 1920 * scale
+
+    preview = final
+    if scale > 1:
+        preview = OUT / "ad_1080p.mp4"
+        run(["ffmpeg", "-y", "-i", str(final), "-vf", "scale=1080:1920:flags=lanczos", "-c:v", "libx264",
+             "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "copy",
+             "-movflags", "+faststart", str(preview)])
+
+    # ---- final check, caption, report
+    vqa = qa_video(final, W, H)
     caption = f"{d['caption']}\n\n🔗 {row.get('url') or CFG['site_url']}\n\n{' '.join(d['hashtags'])}"
     (OUT / "caption.txt").write_text(caption, encoding="utf-8")
-    with open(LOG, "a", newline="", encoding="utf-8") as f:
-        csv.writer(f).writerow([datetime.date.today(), n, lang, row["name"], d["hook_text"]])
-    send_telegram(final, f"{row['name']} ({lang})", caption)
+    report = {"calculator": row["name"], "language": lang, "angle": brief["angle"][0], "voice": voice_used,
+              "quality": f"{W}x{H}", "script_issues": issues, "notes": notes, "video_qa": vqa}
+    (OUT / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+
+    if not brief["test"]:
+        with open(LOG, "a", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerow([datetime.date.today(), n, lang, row["name"], brief["angle"][0], d["hook_text"]])
+    if not os.getenv("DRY_RUN"):
+        deliver(brief, final, caption, report, preview)
     print("Done:", final)
 
 
-def send_telegram(video, title, caption):
-    tok, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
-    if not tok or not chat:
+if __name__ == "__main__":
+    main()
         print("Telegram not configured; download the video from the Actions artifact.")
         return
     base = f"https://api.telegram.org/bot{tok}"
