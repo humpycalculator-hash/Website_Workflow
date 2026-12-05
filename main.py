@@ -900,14 +900,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-        print("Telegram not configured; download the video from the Actions artifact.")
-        return
-    base = f"https://api.telegram.org/bot{tok}"
-    with open(video, "rb") as f:
-        requests.post(f"{base}/sendVideo", data={"chat_id": chat, "caption": title[:900]},
-                      files={"video": f}, timeout=300).raise_for_status()
-    requests.post(f"{base}/sendMessage", data={"chat_id": chat, "text": caption[:4000]}, timeout=60)
-
-
-if __name__ == "__main__":
-    main()
