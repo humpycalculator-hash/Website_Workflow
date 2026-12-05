@@ -1,0 +1,47 @@
+name: Daily Calculator Promo
+
+on:
+  schedule:
+    # 13:30 UTC = 6:30 PM Pakistan time (UTC+5). Rendering takes ~10-15 min,
+    # so the video reaches you around 7:00 PM. Change the time if needed.
+    - cron: "30 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  make-promo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-color-emoji
+      - name: Install Python packages
+        run: |
+          pip install requests edge-tts gTTS playwright
+          python -m playwright install --with-deps chromium
+      - name: Generate video
+        run: python main.py
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: promo
+          path: |
+            output/final.mp4
+            output/caption.txt
+          retention-days: 7
+      - name: Save progress log
+        run: |
+          git config user.name "promo-bot"
+          git config user.email "promo-bot@users.noreply.github.com"
+          git add posts_log.csv
+          git commit -m "log: daily promo" || exit 0
+          git push
