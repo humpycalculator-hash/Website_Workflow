@@ -27,5 +27,12 @@
     "english": "Free • Step-by-step • Instant",
     "hindi": "मुफ़्त • स्टेप-बाय-स्टेप • तुरंत",
     "urdu": "مفت • مرحلہ وار • فوری"
-  }
+  },
+  "link_in_bio": {
+    "english": "Link in bio",
+    "hindi": "लिंक बायो में",
+    "urdu": "لنک بائیو میں"
+  },
+  "sfx": true,
+  "music": true
 }
