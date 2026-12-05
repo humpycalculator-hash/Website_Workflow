@@ -36,5 +36,31 @@
   "sfx": true,
   "music": true,
   "site_tagline": "Compute Anything. Understand Everything.",
+  "bilingual": true,
+  "quality": "4k",
+  "max_render_minutes": 40,
+  "voices": {
+    "english": [
+      "en-US-AndrewNeural",
+      "en-US-AriaNeural"
+    ],
+    "hindi": [
+      "hi-IN-MadhurNeural",
+      "hi-IN-SwaraNeural"
+    ],
+    "urdu": [
+      "ur-PK-AsadNeural",
+      "ur-PK-UzmaNeural"
+    ]
+  },
+  "voice_rate": {
+    "english": "+6%",
+    "hindi": "+4%",
+    "urdu": "+4%"
+  }
+}
+  "sfx": true,
+  "music": true,
+  "site_tagline": "Compute Anything. Understand Everything.",
   "bilingual": true
 }
