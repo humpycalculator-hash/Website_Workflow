@@ -1,0 +1,31 @@
+{
+  "site_name": "Humpy Calculator",
+  "site_url": "humpycalculator.com",
+  "languages": [
+    "hindi",
+    "urdu",
+    "english"
+  ],
+  "fps": 30,
+  "colors": {
+    "bg1": "#0b1026",
+    "bg2": "#1d3a8a",
+    "acc": "#22d3ee",
+    "acc2": "#a78bfa"
+  },
+  "calculate_label": {
+    "english": "Calculate",
+    "hindi": "गणना करें",
+    "urdu": "حساب لگائیں"
+  },
+  "cta": {
+    "english": "Try it free",
+    "hindi": "अभी आज़माएँ",
+    "urdu": "ابھی آزمائیں"
+  },
+  "tagline": {
+    "english": "Free • Step-by-step • Instant",
+    "hindi": "मुफ़्त • स्टेप-बाय-स्टेप • तुरंत",
+    "urdu": "مفت • مرحلہ وار • فوری"
+  }
+}
