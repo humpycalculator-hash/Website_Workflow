@@ -81,18 +81,29 @@ Return ONLY JSON in this shape:
  "caption": "engaging Instagram caption, ends with a question",
  "hashtags": ["#..."]}}
 Use at most 3 inputs. 10-14 hashtags."""
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    for attempt in range(3):
-        r = requests.post(
-            url, headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=120,
-            json={"contents": [{"parts": [{"text": prompt}]}],
-                  "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8}})
-        if r.status_code in (429, 500, 503) and attempt < 2:
-            time.sleep(20 * (attempt + 1))
+    # Tries current free-tier models in order; if one is retired (404) it moves to the next.
+    models = [m for m in [os.getenv("GEMINI_MODEL"), "gemini-3.5-flash", "gemini-3.5-flash-lite",
+                          "gemini-flash-latest"] if m]
+    last = None
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        for attempt in range(3):
+            r = requests.post(
+                url, headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=120,
+                json={"contents": [{"parts": [{"text": prompt}]}],
+                      "generationConfig": {"responseMimeType": "application/json"}})
+            if r.status_code in (429, 500, 503) and attempt < 2:
+                time.sleep(20 * (attempt + 1))
+                continue
+            break
+        if r.status_code in (400, 404):
+            print(f"model {model} unavailable ({r.status_code}): {r.text[:200]}")
+            last = r
             continue
         r.raise_for_status()
+        print("script written by", model)
         return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+    last.raise_for_status()
 
 
 # ---------------------------------------------------------------- 3. voice
