@@ -1,77 +1,77 @@
-name,url,category,emoji,description,example_inputs,example_result
-Percentage Calculator,https://humpycalculator.com/calculators/math/,Math,➗,"Finds a percentage of any number, with the formula and steps",Percentage=15%; Of value=200,Answer=30
-Percentage Calculator,https://humpycalculator.com/calculators/math/,Math,➗,"Finds a percentage of any number, with the formula and steps",Percentage=20%; Of value=150,Answer=30
-Percentage Calculator,https://humpycalculator.com/calculators/math/,Math,➗,"Finds a percentage of any number, with the formula and steps",Percentage=12%; Of value=850,Answer=102
-Square Root Calculator,https://humpycalculator.com/calculators/math/,Math,√,Finds the square root of a number with steps,Number=144,Square root=12
-Square Root Calculator,https://humpycalculator.com/calculators/math/,Math,√,Finds the square root of a number with steps,Number=625,Square root=25
-Exponent Calculator,https://humpycalculator.com/calculators/math/,Math,🚀,Raises a number to any power with steps,Base=2; Exponent=10,Answer=1024
-Exponent Calculator,https://humpycalculator.com/calculators/math/,Math,🚀,Raises a number to any power with steps,Base=5; Exponent=3,Answer=125
-Logarithm Calculator,https://humpycalculator.com/calculators/math/,Math,📈,Calculates logarithms with steps,Number=1000; Base=10,Log=3
-Logarithm Calculator,https://humpycalculator.com/calculators/math/,Math,📈,Calculates logarithms with steps,Number=64; Base=2,Log=6
-Fraction Simplifier,https://humpycalculator.com/calculators/math/,Math,🍕,Reduces any fraction to its simplest form,Fraction=18/24,Simplified=3/4
-Fraction Simplifier,https://humpycalculator.com/calculators/math/,Math,🍕,Reduces any fraction to its simplest form,Fraction=45/60,Simplified=3/4
-GPA Calculator,https://humpycalculator.com/calculators/math/,Math,🎓,Calculates GPA from credit hours and grades using your university scale,"Course 1=3 credit hours, grade A (4.0); Course 2=4 credit hours, grade B (3.0)",Your GPA=3.43
-SGPA Calculator,https://humpycalculator.com/calculators/math/,Math,🎓,Calculates your semester GPA from credit hours and grades,"Course 1=4 credit hours, grade point 4.0; Course 2=3 credit hours, grade point 3.0; Course 3=3 credit hours, grade point 3.5",Your SGPA=3.55
-CGPA Calculator,https://humpycalculator.com/calculators/math/,Math,🎓,Combines all your semesters into one CGPA,"Semester 1=GPA 3.2, 18 credit hours; Semester 2=GPA 3.6, 18 credit hours",Your CGPA=3.40
-Average / Mean Calculator,https://humpycalculator.com/calculators/math/,Math,📊,Finds the average of a list of numbers,"Numbers=4, 8, 15, 16, 23",Average=13.2
-Area & Perimeter Calculator,https://humpycalculator.com/calculators/math/,Math,📐,Finds the area and perimeter of common shapes,Shape=Rectangle; Length=8; Width=5,Area=40
-Area & Perimeter Calculator,https://humpycalculator.com/calculators/math/,Math,📐,Finds the area and perimeter of common shapes,Shape=Circle; Radius=7,Area=153.94
-Algebra Equation Solver,https://humpycalculator.com/calculators/math/,Math,🧮,Solves linear equations step by step,Equation=3x + 5 = 20,Solution=x = 5
-Algebra Equation Solver,https://humpycalculator.com/calculators/math/,Math,🧮,Solves linear equations step by step,Equation=2x + 6 = 14,Solution=x = 4
-Loan / EMI Calculator,https://humpycalculator.com/calculators/finance/,Finance,🏦,Calculates the monthly loan installment and total payable,"Loan amount=Rs 500,000; Interest rate=12% a year; Tenure=36 months","Monthly EMI=Rs 16,607.15"
-Loan / EMI Calculator,https://humpycalculator.com/calculators/finance/,Finance,🏦,Calculates the monthly loan installment and total payable,"Loan amount=Rs 1,000,000; Interest rate=10% a year; Tenure=60 months","Monthly EMI=Rs 21,247.04"
-Mortgage Calculator,https://humpycalculator.com/calculators/finance/,Finance,🏠,Estimates your monthly mortgage payment,"Home loan=300,000; Interest rate=6% a year; Tenure=20 years","Monthly payment=2,149.29"
-Compound Interest Calculator,https://humpycalculator.com/calculators/finance/,Finance,📈,Shows how savings grow with compounding,"Principal=Rs 100,000; Rate=10% a year; Compounded=monthly; Time=5 years","Final amount=Rs 164,530.89"
-Compound Interest Calculator,https://humpycalculator.com/calculators/finance/,Finance,📈,Shows how savings grow with compounding,"Principal=50,000; Rate=8% a year; Compounded=yearly; Time=3 years","Final amount=62,985.60"
-Sales Tax Calculator,https://humpycalculator.com/calculators/finance/,Finance,🧾,Adds sales tax to a price,Price=200; Tax rate=8%,Total with tax=216.00
-VAT Calculator,https://humpycalculator.com/calculators/finance/,Finance,🧾,Adds or extracts VAT from any amount,"Price without VAT=1,000; VAT=15%","Total with VAT=1,150"
-VAT Calculator,https://humpycalculator.com/calculators/finance/,Finance,🧾,Adds or extracts VAT from any amount,"Total including VAT=1,150; VAT=15%; Mode=extract","Net price=1,000"
-Discount Calculator,https://humpycalculator.com/calculators/finance/,Finance,🏷️,Shows the final price after a discount and how much you save,"Price=Rs 4,000; Discount=25%","You pay=Rs 3,000.00"
-Discount Calculator,https://humpycalculator.com/calculators/finance/,Finance,🏷️,Shows the final price after a discount and how much you save,"Price=2,500; Discount=20%","You pay=2,000.00"
-Profit Margin Calculator,https://humpycalculator.com/calculators/finance/,Finance,💹,Finds profit margin and markup,Cost=600; Selling price=800,Profit margin=25%
-Salary-to-Hourly Calculator,https://humpycalculator.com/calculators/finance/,Finance,💼,Converts your salary to an hourly rate,"Annual salary=52,000; Hours per week=40",Hourly pay=25.00
-Speed Calculator,https://humpycalculator.com/calculators/physics/,Physics,🏃,Finds average speed from distance and time,Distance=150 km; Time=2 hours,Speed=20.83 m/s
-Force Calculator,https://humpycalculator.com/calculators/physics/,Physics,💪,Finds force from mass and acceleration (F = m × a),Mass=10 kg; Acceleration=3 m/s²,Force=30 N
-Force Calculator,https://humpycalculator.com/calculators/physics/,Physics,💪,Finds force from mass and acceleration (F = m × a),Mass=25 kg; Acceleration=4 m/s²,Force=100 N
-Kinetic Energy Calculator,https://humpycalculator.com/calculators/physics/,Physics,⚡,Finds kinetic energy from mass and speed,Mass=2 kg; Speed=3 m/s,Kinetic energy=9 J
-Kinetic Energy Calculator,https://humpycalculator.com/calculators/physics/,Physics,⚡,Finds kinetic energy from mass and speed,Mass=4 kg; Speed=5 m/s,Kinetic energy=50 J
-Potential Energy Calculator,https://humpycalculator.com/calculators/physics/,Physics,⛰️,Finds potential energy from mass and height,Mass=5 kg; Height=10 m,Potential energy=490.33 J
-Work Done Calculator,https://humpycalculator.com/calculators/physics/,Physics,🏋️,Finds work done by a force over a distance,Force=100 N; Distance=10 m; Angle=60°,Work done=500 J
-Acceleration Calculator,https://humpycalculator.com/calculators/physics/,Physics,🚗,Finds acceleration from change in speed and time,Initial speed=0 m/s; Final speed=20 m/s; Time=5 s,Acceleration=4 m/s²
-Momentum Calculator,https://humpycalculator.com/calculators/physics/,Physics,🎱,Finds momentum from mass and velocity,Mass=5 kg; Velocity=4 m/s,Momentum=20 kg·m/s
-Density Calculator,https://humpycalculator.com/calculators/physics/,Physics,🧊,Finds density from mass and volume,Mass=200 kg; Volume=0.25 m³,Density=800 kg/m³
-Pressure Calculator,https://humpycalculator.com/calculators/physics/,Physics,🔧,Finds pressure from force and area,Force=500 N; Area=2 m²,Pressure=250 Pa
-Mechanical Power Calculator,https://humpycalculator.com/calculators/physics/,Physics,⚙️,Finds power from work and time,Work=1000 J; Time=20 s,Power=50 W
-Ohm's Law Calculator,https://humpycalculator.com/calculators/physics/,Physics,🔌,"Finds voltage, current or resistance - leave one box blank",Current=2 A; Resistance=6 Ω; Voltage=(blank),Voltage=12 V
-Ohm's Law Calculator,https://humpycalculator.com/calculators/physics/,Physics,🔌,"Finds voltage, current or resistance - leave one box blank",Voltage=24 V; Resistance=8 Ω; Current=(blank),Current=3 A
-Electrical Power Calculator,https://humpycalculator.com/calculators/physics/,Physics,💡,Finds electrical power from voltage and current,Voltage=220 V; Current=5 A,"Power=1,100 W"
-Frequency Calculator,https://humpycalculator.com/calculators/physics/,Physics,🎵,Finds frequency from the time period,Period=0.02 s,Frequency=50 Hz
-Wave Speed Calculator,https://humpycalculator.com/calculators/physics/,Physics,🌊,Finds wave speed from frequency and wavelength,Frequency=500 Hz; Wavelength=0.68 m,Wave speed=340 m/s
-Gravitational Force Calculator,https://humpycalculator.com/calculators/physics/,Physics,🌍,Finds the gravitational force between two masses,Mass 1=5.972e24 kg (Earth); Mass 2=1 kg; Distance=6.371e6 m,Gravitational force=9.82 N
-Free Fall Calculator,https://humpycalculator.com/calculators/physics/,Physics,🪂,Finds speed and distance of a falling object,Fall time=3 s,Final speed=29.42 m/s
-Projectile Motion Calculator,https://humpycalculator.com/calculators/physics/,Physics,🎯,"Finds range, height and flight time of a projectile",Launch speed=20 m/s; Angle=45°,Range=40.79 m
-Molar Mass Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,🧪,Finds molar mass from a chemical formula with steps,Formula=H2O,Molar mass=18.015 g/mol
-Molar Mass Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,🧪,Finds molar mass from a chemical formula with steps,Formula=C6H12O6,Molar mass=180.156 g/mol
-Molarity Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,🧫,Finds the concentration of a solution,Moles of solute=0.5 mol; Volume=2 L,Molarity=0.25 mol/L
-Molarity Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,🧫,Finds the concentration of a solution,Moles of solute=2 mol; Volume=4 L,Molarity=0.5 mol/L
-pH Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,⚗️,Finds pH from hydrogen-ion concentration,Hydrogen-ion concentration=0.001 mol/L,pH=3
-pH Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,⚗️,Finds pH from hydrogen-ion concentration,Hydrogen-ion concentration=0.0001 mol/L,pH=4
-Ideal Gas Law Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,🎈,"Solves for pressure, volume, moles or temperature",Moles=1 mol; Temperature=273.15 K; Pressure=1 atm,Volume=22.41 L
-BMI Calculator,https://humpycalculator.com/calculators/health/,Health,⚖️,Calculates body mass index from weight and height,Weight=70 kg; Height=175 cm,Your BMI=22.86
-BMI Calculator,https://humpycalculator.com/calculators/health/,Health,⚖️,Calculates body mass index from weight and height,Weight=85 kg; Height=180 cm,Your BMI=26.23
-BMR Calculator,https://humpycalculator.com/calculators/health/,Health,🔥,Estimates the calories your body burns at rest,Man; Age=25; Weight=70 kg; Height=175 cm,"Your BMR=1,674 kcal/day"
-BMR Calculator,https://humpycalculator.com/calculators/health/,Health,🔥,Estimates the calories your body burns at rest,Woman; Age=30; Weight=60 kg; Height=165 cm,"Your BMR=1,320 kcal/day"
-Calorie Needs Calculator,https://humpycalculator.com/calculators/health/,Health,🍽️,Estimates your daily calorie needs from your activity level,Man; Age=25; Weight=70 kg; Height=175 cm; Activity=Light,"Daily calories=2,301 kcal/day"
-Water Intake Calculator,https://humpycalculator.com/calculators/health/,Health,💧,Estimates how much water you should drink daily,Weight=70 kg; Activity=60 minutes,Daily water=3.01 L
-Body Fat Calculator,https://humpycalculator.com/calculators/health/,Health,🏃‍♂️,Estimates body fat percentage with the US Navy method,Man; Waist=90 cm; Neck=38 cm; Height=175 cm,Body fat=20.7%
-Length Converter,https://humpycalculator.com/calculators/conversion/,Conversion,📏,"Converts between metres, kilometres, miles, feet and more",Value=5; From=kilometres; To=miles,Result=3.1069 miles
-Length Converter,https://humpycalculator.com/calculators/conversion/,Conversion,📏,"Converts between metres, kilometres, miles, feet and more",Value=100; From=centimetres; To=inches,Result=39.37 inches
-Weight Converter,https://humpycalculator.com/calculators/conversion/,Conversion,⚖️,"Converts between kilograms, pounds, ounces and more",Value=70; From=kilograms; To=pounds,Result=154.32 lb
-Temperature Converter,https://humpycalculator.com/calculators/conversion/,Conversion,🌡️,"Converts between Celsius, Fahrenheit and Kelvin",Value=37; From=°C; To=°F,Result=98.6 °F
-Temperature Converter,https://humpycalculator.com/calculators/conversion/,Conversion,🌡️,"Converts between Celsius, Fahrenheit and Kelvin",Value=100; From=°C; To=°F,Result=212 °F
-Currency Converter,https://humpycalculator.com/calculators/conversion/,Conversion,💱,Converts currency using the exchange rate you enter,Amount=100 USD; Rate=280 PKR per 1 USD,"Result=28,000 PKR"
-Currency Converter,https://humpycalculator.com/calculators/conversion/,Conversion,💱,Converts currency using the exchange rate you enter,Amount=200 USD; Rate=3.67 AED per 1 USD,Result=734 AED
-Volume Converter,https://humpycalculator.com/calculators/conversion/,Conversion,🥤,"Converts litres, gallons, millilitres and more",Value=5; From=litres; To=US gallons,Result=1.3209 gal
-Data Storage Converter,https://humpycalculator.com/calculators/conversion/,Conversion,💾,"Converts bytes, MB, GB, TB and more",Value=2; From=GB; To=MB,"Result=2,000 MB"
-Area Converter,https://humpycalculator.com/calculators/conversion/,Conversion,🗺️,"Converts square metres, feet, acres and hectares",Value=1; From=acre; To=square metres,"Result=4,046.86 m²"
-Area Converter,https://humpycalculator.com/calculators/conversion/,Conversion,🗺️,"Converts square metres, feet, acres and hectares",Value=100; From=square metres; To=square feet,"Result=1,076.39 ft²"
+name,url,category,emoji,description,example_inputs,example_result,visual,formula
+Percentage Calculator,https://humpycalculator.com/calculators/math/,Math,➗,"Finds a percentage of any number, with the formula and steps",Percentage=15%; Of value=200,Answer=30,pie,Result = (Percentage ÷ 100) × Value
+Percentage Calculator,https://humpycalculator.com/calculators/math/,Math,➗,"Finds a percentage of any number, with the formula and steps",Percentage=20%; Of value=150,Answer=30,pie,Result = (Percentage ÷ 100) × Value
+Percentage Calculator,https://humpycalculator.com/calculators/math/,Math,➗,"Finds a percentage of any number, with the formula and steps",Percentage=12%; Of value=850,Answer=102,pie,Result = (Percentage ÷ 100) × Value
+Square Root Calculator,https://humpycalculator.com/calculators/math/,Math,√,Finds the square root of a number with steps,Number=144,Square root=12,sqrt,√n = x  where  x × x = n
+Square Root Calculator,https://humpycalculator.com/calculators/math/,Math,√,Finds the square root of a number with steps,Number=625,Square root=25,sqrt,√n = x  where  x × x = n
+Exponent Calculator,https://humpycalculator.com/calculators/math/,Math,🚀,Raises a number to any power with steps,Base=2; Exponent=10,Answer=1024,power,Answer = base ^ exponent
+Exponent Calculator,https://humpycalculator.com/calculators/math/,Math,🚀,Raises a number to any power with steps,Base=5; Exponent=3,Answer=125,power,Answer = base ^ exponent
+Logarithm Calculator,https://humpycalculator.com/calculators/math/,Math,📈,Calculates logarithms with steps,Number=1000; Base=10,Log=3,power,log_b(n) = x  where  b ^ x = n
+Logarithm Calculator,https://humpycalculator.com/calculators/math/,Math,📈,Calculates logarithms with steps,Number=64; Base=2,Log=6,power,log_b(n) = x  where  b ^ x = n
+Fraction Simplifier,https://humpycalculator.com/calculators/math/,Math,🍕,Reduces any fraction to its simplest form,Fraction=18/24,Simplified=3/4,fraction,"a/b ÷ GCD(a, b)"
+Fraction Simplifier,https://humpycalculator.com/calculators/math/,Math,🍕,Reduces any fraction to its simplest form,Fraction=45/60,Simplified=3/4,fraction,"a/b ÷ GCD(a, b)"
+GPA Calculator,https://humpycalculator.com/calculators/math/,Math,🎓,Calculates GPA from credit hours and grades using your university scale,"Course 1=3 credit hours, grade A (4.0); Course 2=4 credit hours, grade B (3.0)",Your GPA=3.43,bars_gpa,GPA = Σ(credits × grade points) ÷ Σ credits
+SGPA Calculator,https://humpycalculator.com/calculators/math/,Math,🎓,Calculates your semester GPA from credit hours and grades,"Course 1=4 credit hours, grade point 4.0; Course 2=3 credit hours, grade point 3.0; Course 3=3 credit hours, grade point 3.5",Your SGPA=3.55,bars_gpa,SGPA = Σ(credits × grade points) ÷ Σ credits
+CGPA Calculator,https://humpycalculator.com/calculators/math/,Math,🎓,Combines all your semesters into one CGPA,"Semester 1=GPA 3.2, 18 credit hours; Semester 2=GPA 3.6, 18 credit hours",Your CGPA=3.40,bars_cgpa,CGPA = Σ(GPA × credits) ÷ Σ credits
+Average / Mean Calculator,https://humpycalculator.com/calculators/math/,Math,📊,Finds the average of a list of numbers,"Numbers=4, 8, 15, 16, 23",Average=13.2,bars_avg,Mean = sum ÷ count
+Area & Perimeter Calculator,https://humpycalculator.com/calculators/math/,Math,📐,Finds the area and perimeter of common shapes,Shape=Rectangle; Length=8; Width=5,Area=40,shape,Area = length × width
+Area & Perimeter Calculator,https://humpycalculator.com/calculators/math/,Math,📐,Finds the area and perimeter of common shapes,Shape=Circle; Radius=7,Area=153.94,shape,Area = π × r²
+Algebra Equation Solver,https://humpycalculator.com/calculators/math/,Math,🧮,Solves linear equations step by step,Equation=3x + 5 = 20,Solution=x = 5,formula,ax + b = c|x = (c − b) ÷ a
+Algebra Equation Solver,https://humpycalculator.com/calculators/math/,Math,🧮,Solves linear equations step by step,Equation=2x + 6 = 14,Solution=x = 4,formula,ax + b = c|x = (c − b) ÷ a
+Loan / EMI Calculator,https://humpycalculator.com/calculators/finance/,Finance,🏦,Calculates the monthly loan installment and total payable,"Loan amount=Rs 500,000; Interest rate=12% a year; Tenure=36 months","Monthly EMI=Rs 16,607.15",balance,EMI = P × r × (1+r)^n ÷ ((1+r)^n − 1)
+Loan / EMI Calculator,https://humpycalculator.com/calculators/finance/,Finance,🏦,Calculates the monthly loan installment and total payable,"Loan amount=Rs 1,000,000; Interest rate=10% a year; Tenure=60 months","Monthly EMI=Rs 21,247.04",balance,EMI = P × r × (1+r)^n ÷ ((1+r)^n − 1)
+Mortgage Calculator,https://humpycalculator.com/calculators/finance/,Finance,🏠,Estimates your monthly mortgage payment,"Home loan=300,000; Interest rate=6% a year; Tenure=20 years","Monthly payment=2,149.29",balance,Payment = P × r × (1+r)^n ÷ ((1+r)^n − 1)
+Compound Interest Calculator,https://humpycalculator.com/calculators/finance/,Finance,📈,Shows how savings grow with compounding,"Principal=Rs 100,000; Rate=10% a year; Compounded=monthly; Time=5 years","Final amount=Rs 164,530.89",growth,A = P × (1 + r/n)^(n × t)
+Compound Interest Calculator,https://humpycalculator.com/calculators/finance/,Finance,📈,Shows how savings grow with compounding,"Principal=50,000; Rate=8% a year; Compounded=yearly; Time=3 years","Final amount=62,985.60",growth,A = P × (1 + r/n)^(n × t)
+Sales Tax Calculator,https://humpycalculator.com/calculators/finance/,Finance,🧾,Adds sales tax to a price,Price=200; Tax rate=8%,Total with tax=216.00,tag,Total = Price × (1 + tax ÷ 100)
+VAT Calculator,https://humpycalculator.com/calculators/finance/,Finance,🧾,Adds or extracts VAT from any amount,"Price without VAT=1,000; VAT=15%","Total with VAT=1,150",tag,Total = Price × (1 + VAT ÷ 100)
+VAT Calculator,https://humpycalculator.com/calculators/finance/,Finance,🧾,Adds or extracts VAT from any amount,"Total including VAT=1,150; VAT=15%; Mode=extract","Net price=1,000",tag,Net = Total ÷ (1 + VAT ÷ 100)
+Discount Calculator,https://humpycalculator.com/calculators/finance/,Finance,🏷️,Shows the final price after a discount and how much you save,"Price=Rs 4,000; Discount=25%","You pay=Rs 3,000.00",tag,Final = Price × (1 − discount ÷ 100)
+Discount Calculator,https://humpycalculator.com/calculators/finance/,Finance,🏷️,Shows the final price after a discount and how much you save,"Price=2,500; Discount=20%","You pay=2,000.00",tag,Final = Price × (1 − discount ÷ 100)
+Profit Margin Calculator,https://humpycalculator.com/calculators/finance/,Finance,💹,Finds profit margin and markup,Cost=600; Selling price=800,Profit margin=25%,formula,Margin = (Selling − Cost) ÷ Selling × 100
+Salary-to-Hourly Calculator,https://humpycalculator.com/calculators/finance/,Finance,💼,Converts your salary to an hourly rate,"Annual salary=52,000; Hours per week=40",Hourly pay=25.00,convert,Hourly = Annual ÷ (52 × hours per week)
+Speed Calculator,https://humpycalculator.com/calculators/physics/,Physics,🏃,Finds average speed from distance and time,Distance=150 km; Time=2 hours,Speed=20.83 m/s,mover_car,Speed = distance ÷ time
+Force Calculator,https://humpycalculator.com/calculators/physics/,Physics,💪,Finds force from mass and acceleration (F = m × a),Mass=10 kg; Acceleration=3 m/s²,Force=30 N,mover_crate,F = m × a
+Force Calculator,https://humpycalculator.com/calculators/physics/,Physics,💪,Finds force from mass and acceleration (F = m × a),Mass=25 kg; Acceleration=4 m/s²,Force=100 N,mover_crate,F = m × a
+Kinetic Energy Calculator,https://humpycalculator.com/calculators/physics/,Physics,⚡,Finds kinetic energy from mass and speed,Mass=2 kg; Speed=3 m/s,Kinetic energy=9 J,mover_ball,KE = ½ × m × v²
+Kinetic Energy Calculator,https://humpycalculator.com/calculators/physics/,Physics,⚡,Finds kinetic energy from mass and speed,Mass=4 kg; Speed=5 m/s,Kinetic energy=50 J,mover_ball,KE = ½ × m × v²
+Potential Energy Calculator,https://humpycalculator.com/calculators/physics/,Physics,⛰️,Finds potential energy from mass and height,Mass=5 kg; Height=10 m,Potential energy=490.33 J,fall,PE = m × g × h
+Work Done Calculator,https://humpycalculator.com/calculators/physics/,Physics,🏋️,Finds work done by a force over a distance,Force=100 N; Distance=10 m; Angle=60°,Work done=500 J,mover_crate,W = F × d × cos θ
+Acceleration Calculator,https://humpycalculator.com/calculators/physics/,Physics,🚗,Finds acceleration from change in speed and time,Initial speed=0 m/s; Final speed=20 m/s; Time=5 s,Acceleration=4 m/s²,mover_car_acc,a = (v − u) ÷ t
+Momentum Calculator,https://humpycalculator.com/calculators/physics/,Physics,🎱,Finds momentum from mass and velocity,Mass=5 kg; Velocity=4 m/s,Momentum=20 kg·m/s,mover_ball,p = m × v
+Density Calculator,https://humpycalculator.com/calculators/physics/,Physics,🧊,Finds density from mass and volume,Mass=200 kg; Volume=0.25 m³,Density=800 kg/m³,formula,Density = mass ÷ volume
+Pressure Calculator,https://humpycalculator.com/calculators/physics/,Physics,🔧,Finds pressure from force and area,Force=500 N; Area=2 m²,Pressure=250 Pa,formula,Pressure = force ÷ area
+Mechanical Power Calculator,https://humpycalculator.com/calculators/physics/,Physics,⚙️,Finds power from work and time,Work=1000 J; Time=20 s,Power=50 W,mover_crate,Power = work ÷ time
+Ohm's Law Calculator,https://humpycalculator.com/calculators/physics/,Physics,🔌,"Finds voltage, current or resistance - leave one box blank",Current=2 A; Resistance=6 Ω; Voltage=(blank),Voltage=12 V,circuit,V = I × R
+Ohm's Law Calculator,https://humpycalculator.com/calculators/physics/,Physics,🔌,"Finds voltage, current or resistance - leave one box blank",Voltage=24 V; Resistance=8 Ω; Current=(blank),Current=3 A,circuit,V = I × R
+Electrical Power Calculator,https://humpycalculator.com/calculators/physics/,Physics,💡,Finds electrical power from voltage and current,Voltage=220 V; Current=5 A,"Power=1,100 W",circuit,P = V × I
+Frequency Calculator,https://humpycalculator.com/calculators/physics/,Physics,🎵,Finds frequency from the time period,Period=0.02 s,Frequency=50 Hz,wave,f = 1 ÷ T
+Wave Speed Calculator,https://humpycalculator.com/calculators/physics/,Physics,🌊,Finds wave speed from frequency and wavelength,Frequency=500 Hz; Wavelength=0.68 m,Wave speed=340 m/s,wave,v = f × λ
+Gravitational Force Calculator,https://humpycalculator.com/calculators/physics/,Physics,🌍,Finds the gravitational force between two masses,Mass 1=5.972e24 kg (Earth); Mass 2=1 kg; Distance=6.371e6 m,Gravitational force=9.82 N,orbit,F = G × m1 × m2 ÷ r²
+Free Fall Calculator,https://humpycalculator.com/calculators/physics/,Physics,🪂,Finds speed and distance of a falling object,Fall time=3 s,Final speed=29.42 m/s,fall,v = g × t
+Projectile Motion Calculator,https://humpycalculator.com/calculators/physics/,Physics,🎯,"Finds range, height and flight time of a projectile",Launch speed=20 m/s; Angle=45°,Range=40.79 m,arc,Range = v² × sin(2θ) ÷ g
+Molar Mass Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,🧪,Finds molar mass from a chemical formula with steps,Formula=H2O,Molar mass=18.015 g/mol,atoms,M = Σ (atoms × atomic mass)
+Molar Mass Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,🧪,Finds molar mass from a chemical formula with steps,Formula=C6H12O6,Molar mass=180.156 g/mol,atoms,M = Σ (atoms × atomic mass)
+Molarity Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,🧫,Finds the concentration of a solution,Moles of solute=0.5 mol; Volume=2 L,Molarity=0.25 mol/L,beaker,M = moles ÷ litres
+Molarity Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,🧫,Finds the concentration of a solution,Moles of solute=2 mol; Volume=4 L,Molarity=0.5 mol/L,beaker,M = moles ÷ litres
+pH Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,⚗️,Finds pH from hydrogen-ion concentration,Hydrogen-ion concentration=0.001 mol/L,pH=3,gauge_ph,pH = −log10 [H+]
+pH Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,⚗️,Finds pH from hydrogen-ion concentration,Hydrogen-ion concentration=0.0001 mol/L,pH=4,gauge_ph,pH = −log10 [H+]
+Ideal Gas Law Calculator,https://humpycalculator.com/calculators/chemistry/,Chemistry,🎈,"Solves for pressure, volume, moles or temperature",Moles=1 mol; Temperature=273.15 K; Pressure=1 atm,Volume=22.41 L,gas,V = n × R × T ÷ P
+BMI Calculator,https://humpycalculator.com/calculators/health/,Health,⚖️,Calculates body mass index from weight and height,Weight=70 kg; Height=175 cm,Your BMI=22.86,gauge_bmi,BMI = weight(kg) ÷ height(m)²
+BMI Calculator,https://humpycalculator.com/calculators/health/,Health,⚖️,Calculates body mass index from weight and height,Weight=85 kg; Height=180 cm,Your BMI=26.23,gauge_bmi,BMI = weight(kg) ÷ height(m)²
+BMR Calculator,https://humpycalculator.com/calculators/health/,Health,🔥,Estimates the calories your body burns at rest,Man; Age=25; Weight=70 kg; Height=175 cm,"Your BMR=1,674 kcal/day",flame,BMR = 10×kg + 6.25×cm − 5×age + 5
+BMR Calculator,https://humpycalculator.com/calculators/health/,Health,🔥,Estimates the calories your body burns at rest,Woman; Age=30; Weight=60 kg; Height=165 cm,"Your BMR=1,320 kcal/day",flame,BMR = 10×kg + 6.25×cm − 5×age + 5
+Calorie Needs Calculator,https://humpycalculator.com/calculators/health/,Health,🍽️,Estimates your daily calorie needs from your activity level,Man; Age=25; Weight=70 kg; Height=175 cm; Activity=Light,"Daily calories=2,301 kcal/day",flame,Calories = BMR × activity factor
+Water Intake Calculator,https://humpycalculator.com/calculators/health/,Health,💧,Estimates how much water you should drink daily,Weight=70 kg; Activity=60 minutes,Daily water=3.01 L,glass,Water = 0.033 L × kg + exercise
+Body Fat Calculator,https://humpycalculator.com/calculators/health/,Health,🏃‍♂️,Estimates body fat percentage with the US Navy method,Man; Waist=90 cm; Neck=38 cm; Height=175 cm,Body fat=20.7%,gauge_bf,"US Navy: waist, neck and height"
+Length Converter,https://humpycalculator.com/calculators/conversion/,Conversion,📏,"Converts between metres, kilometres, miles, feet and more",Value=5; From=kilometres; To=miles,Result=3.1069 miles,convert,miles = km × 0.621371
+Length Converter,https://humpycalculator.com/calculators/conversion/,Conversion,📏,"Converts between metres, kilometres, miles, feet and more",Value=100; From=centimetres; To=inches,Result=39.37 inches,convert,inches = cm ÷ 2.54
+Weight Converter,https://humpycalculator.com/calculators/conversion/,Conversion,⚖️,"Converts between kilograms, pounds, ounces and more",Value=70; From=kilograms; To=pounds,Result=154.32 lb,convert,lb = kg × 2.20462
+Temperature Converter,https://humpycalculator.com/calculators/conversion/,Conversion,🌡️,"Converts between Celsius, Fahrenheit and Kelvin",Value=37; From=°C; To=°F,Result=98.6 °F,convert,°F = °C × 9/5 + 32
+Temperature Converter,https://humpycalculator.com/calculators/conversion/,Conversion,🌡️,"Converts between Celsius, Fahrenheit and Kelvin",Value=100; From=°C; To=°F,Result=212 °F,convert,°F = °C × 9/5 + 32
+Currency Converter,https://humpycalculator.com/calculators/conversion/,Conversion,💱,Converts currency using the exchange rate you enter,Amount=100 USD; Rate=280 PKR per 1 USD,"Result=28,000 PKR",convert,Result = amount × rate
+Currency Converter,https://humpycalculator.com/calculators/conversion/,Conversion,💱,Converts currency using the exchange rate you enter,Amount=200 USD; Rate=3.67 AED per 1 USD,Result=734 AED,convert,Result = amount × rate
+Volume Converter,https://humpycalculator.com/calculators/conversion/,Conversion,🥤,"Converts litres, gallons, millilitres and more",Value=5; From=litres; To=US gallons,Result=1.3209 gal,convert,gallons = litres × 0.264172
+Data Storage Converter,https://humpycalculator.com/calculators/conversion/,Conversion,💾,"Converts bytes, MB, GB, TB and more",Value=2; From=GB; To=MB,"Result=2,000 MB",convert,MB = GB × 1000
+Area Converter,https://humpycalculator.com/calculators/conversion/,Conversion,🗺️,"Converts square metres, feet, acres and hectares",Value=1; From=acre; To=square metres,"Result=4,046.86 m²",convert,m² = acres × 4046.86
+Area Converter,https://humpycalculator.com/calculators/conversion/,Conversion,🗺️,"Converts square metres, feet, acres and hectares",Value=100; From=square metres; To=square feet,"Result=1,076.39 ft²",convert,ft² = m² × 10.7639
