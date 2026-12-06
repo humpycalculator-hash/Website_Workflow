@@ -92,7 +92,7 @@ def write_script(brief, feedback):
     else:
         example = ("Invent a simple, realistic example with 2-3 inputs and easy round numbers. "
                    "Calculate the result very carefully and double-check the arithmetic.")
-    en_field = ('\n "english_subtitles": ["4 short English lines, one per scene, translating the four narrations"],'
+    en_field = ('\n "english_subtitles": ["5 short English lines, one per scene, translating the five narrations"],'
                 if lang != "english" and CFG.get("bilingual", True) else "")
     fix = ("\nYour previous attempt was rejected. Fix ALL of these problems:\n- " + "\n- ".join(feedback)
            if feedback else "")
@@ -108,6 +108,8 @@ Claim rules: no fake claims, no "best", no "number one", no guarantees, no testi
 Return ONLY JSON in this shape:
 {{"hook_text": "max 9 words, a relatable problem or question shown on screen",
  "hook_narration": "8-14 words, spoken",
+ "purpose_text": "max 7 words, what this calculator is for, shown as a title",
+ "purpose_narration": "14-24 words, explains in simple words what this calculator is for and how it helps; no digits",
  "demo_narration": "15-25 words, says what the user types in",
  "inputs": [{{"label": "short label", "value": "value with unit"}}],
  "result_label": "short label",
@@ -116,7 +118,7 @@ Return ONLY JSON in this shape:
  "cta_narration": "10-18 words, invites viewers to try it free on the website, link in bio",
  "caption": "engaging Instagram caption, ends with a question",{en_field}
  "hashtags": ["#..."]}}
-Use at most 3 inputs. 10-14 hashtags."""
+Use at most 4 inputs. 10-14 hashtags. The ad has 5 scenes: hook, purpose, demo, result, call to action."""
     models = [m for m in [os.getenv("GEMINI_MODEL"), "gemini-3.5-flash", "gemini-3.5-flash-lite",
                           "gemini-flash-latest"] if m]
     last = None
@@ -158,17 +160,17 @@ def example_parts(row):
 def qa_script(d, brief):
     """The agent's own review. Returns a list of problems (empty = approved)."""
     lang, row = brief["lang"], brief["row"]
-    need = ["hook_text", "hook_narration", "demo_narration", "inputs", "result_label", "result_value",
+    need = ["hook_text", "hook_narration", "purpose_text", "purpose_narration", "demo_narration", "inputs", "result_label", "result_value",
             "result_narration", "cta_narration", "caption", "hashtags"]
     miss = [k for k in need if not d.get(k)]
     if miss:
         return [f"missing fields: {', '.join(miss)}"]
     issues = []
     ins = d["inputs"]
-    if not (isinstance(ins, list) and 1 <= len(ins) <= 3 and
+    if not (isinstance(ins, list) and 1 <= len(ins) <= 4 and
             all(isinstance(i, dict) and i.get("label") and i.get("value") for i in ins)):
-        return ["inputs must be a list of 1-3 items, each with label and value"]
-    narr_keys = ["hook_narration", "demo_narration", "result_narration", "cta_narration"]
+        return ["inputs must be a list of 1-4 items, each with label and value"]
+    narr_keys = ["hook_narration", "purpose_narration", "demo_narration", "result_narration", "cta_narration"]
     for k in narr_keys:
         w = len(str(d[k]).split())
         if not 6 <= w <= 32:
@@ -177,8 +179,10 @@ def qa_script(d, brief):
             issues.append(f"{k} contains digits: spell numbers out as spoken words")
     if len(str(d["hook_text"]).split()) > 10:
         issues.append("hook_text must be at most 10 words")
+    if len(str(d["purpose_text"]).split()) > 9:
+        issues.append("purpose_text must be at most 8 words")
     pat = LANGS[lang]["script"]
-    texts = [str(d[k]) for k in narr_keys] + [str(d["hook_text"])]
+    texts = [str(d[k]) for k in narr_keys] + [str(d["hook_text"]), str(d["purpose_text"])]
     if pat and not all(re.search(pat, t) for t in texts):
         issues.append(f"all narration and hook_text must be written in {LANGS[lang]['label']}")
     if lang == "english" and any(re.search(r"[\u0900-\u097F\u0600-\u06FF]", t) for t in texts):
@@ -189,8 +193,8 @@ def qa_script(d, brief):
         issues.append("need at least 8 hashtags")
     if lang != "english" and CFG.get("bilingual", True):
         en = d.get("english_subtitles")
-        if not (isinstance(en, list) and len(en) >= 4):
-            issues.append("english_subtitles must be a list of 4 English lines")
+        if not (isinstance(en, list) and len(en) >= 5):
+            issues.append("english_subtitles must be a list of 5 English lines")
     ex = example_parts(row)
     if ex:
         items, _, value = ex
@@ -207,7 +211,7 @@ def apply_example(d, row):
     if not ex:
         return False
     items, label, value = ex
-    d["inputs"] = [{"label": a.strip(), "value": b.strip()} for a, b in items][:3]
+    d["inputs"] = [{"label": a.strip(), "value": b.strip()} for a, b in items][:4]
     d["result_label"], d["result_value"] = label, value
     return True
 
@@ -248,7 +252,7 @@ def duration(path):
 HTML = r"""<!doctype html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1080px;height:1920px;overflow:hidden;background:#000}
-body{font-family:'Noto Sans','Noto Sans Devanagari','Noto Naskh Arabic','Noto Color Emoji',sans-serif;color:#fff;position:relative}
+body{font-family:'Noto Sans','Noto Sans Devanagari','Noto Naskh Arabic','Noto Color Emoji','DejaVu Sans',sans-serif;color:#fff;position:relative}
 #stage{position:absolute;inset:0;overflow:hidden}
 #cvf{position:absolute;left:0;top:0;width:1080px;height:1920px}
 .scene{position:absolute;inset:0;opacity:0}
@@ -286,6 +290,14 @@ body{font-family:'Noto Sans','Noto Sans Devanagari','Noto Naskh Arabic','Noto Co
 .sub{position:absolute;left:56px;right:56px;top:1400px;text-align:center;padding:24px 32px;border-radius:30px;background:rgba(21,26,58,.93);border:4px solid rgba(255,255,255,.9)}
 .sn{font-size:46px;font-weight:800;line-height:1.35}
 .en{font-size:32px;font-weight:600;opacity:.85;margin-top:8px;direction:ltr;unicode-bidi:plaintext;line-height:1.3}
+.ptitle{font-size:58px;font-weight:800;padding:12px 40px;border-radius:999px;background:#fff;color:#151a3a;border:7px solid #151a3a;box-shadow:0 9px 0 #151a3a;max-width:940px;line-height:1.2}
+.panel{width:880px;height:664px;border-radius:48px;background:#fff;border:8px solid #151a3a;box-shadow:14px 14px 0 #151a3a;overflow:hidden}
+.viz{width:864px;height:648px}
+.viz svg{display:block;width:864px;height:648px}
+.fchip{font-size:40px;font-weight:700;padding:16px 36px;border-radius:26px;background:#151a3a;color:#fff;max-width:940px;direction:ltr;line-height:1.25}
+.card.compact{gap:18px;padding:34px}
+.compact .val{min-height:84px;padding:14px 30px;font-size:50px}
+.compact .lab{font-size:32px;margin-bottom:4px}
 #wipe{position:absolute;left:50%;top:50%;width:2800px;height:2600px;margin:-1300px 0 0 -1400px;opacity:0;
  background:linear-gradient(90deg,transparent 0%,var(--acc) 20%,var(--acc) 40%,#fff 50%,var(--acc2) 60%,var(--acc2) 80%,transparent 100%)}
 #vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.42) 100%)}
@@ -397,6 +409,203 @@ function room(mood,pre,C){
 }
 
 
+// ===== PURPOSE GRAPHICS: pure functions (s = seconds since the graphic started) -> SVG markup, viewBox 880x660 =====
+const GREEN='#4ade80',YEL='#ffd166',PINK='#ff5d8f',ORG='#ff9f43',BLUE='#60a5fa',GRAY='#e8ebff';
+const seg=(s,a,b)=>clamp((s-a)/(b-a));
+const eo=x=>1-Math.pow(1-x,3);
+const bk=x=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)};
+const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const nn=t=>{const m=String(t).match(/-?\d[\d,]*\.?\d*/);return m?parseFloat(m[0].replace(/,/g,'')):NaN};
+const allNums=t=>(String(t).match(/-?\d[\d,]*\.?\d*/g)||[]).map(x=>parseFloat(x.replace(/,/g,'')));
+const fmt=(v,d)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const decs=t=>{const m=String(t).match(/\.(\d+)/);return m?m[1].length:0};
+function cntText(txt,p){const m=String(txt).match(/^([^\d\-]*)(-?[\d,]*\.?\d+)(.*)$/);if(!m||/^\//.test(m[3]))return String(txt);return m[1]+fmt(parseFloat(m[2].replace(/,/g,''))*p,decs(m[2]))+m[3]}
+const SK=(w=6)=>`stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+const tx=(x,y,sz,t,f=INK,a='middle',w=800,o='')=>`<text x="${x}" y="${y}" font-size="${sz}" font-weight="${w}" text-anchor="${a}" fill="${f}" ${o}>${esc(t)}</text>`;
+const rc=(x,y,w,h,f,r=0,sw=6,o='')=>`<rect x="${x}" y="${y}" width="${Math.max(0,w)}" height="${Math.max(0,h)}" rx="${r}" fill="${f}" ${sw?SK(sw):''} ${o}/>`;
+const ci=(x,y,r,f,sw=6,o='')=>`<circle cx="${x}" cy="${y}" r="${Math.max(0,r)}" fill="${f}" ${sw?SK(sw):''} ${o}/>`;
+const ln=(x1,y1,x2,y2,w=6,c=INK,o='')=>`<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none" ${o}/>`;
+const pg=(x,y,sc,inner)=>`<g transform="translate(${x} ${y}) scale(${Math.max(0.0001,sc)})">${inner}</g>`;
+const trim=(t,n)=>{t=String(t);return t.length>n?t.slice(0,n-1)+'…':t};
+function chip(x,y,w,label,val,f){return `<g transform="translate(${x} ${y})">${rc(-w/2,-38,w,76,f,22,5)}${tx(0,-9,22,trim(label,22),INK,'middle',600,'opacity=".7"')}${tx(0,24,String(val).length>16?20:(String(val).length>11?24:30),trim(val,22))}</g>`}
+function chips(s,V,y,t0){const n=V.labels.length,sp=Math.min(280,840/n);let o='';
+  V.labels.forEach((l,i)=>{const p=bk(seg(s,t0+i*0.25,t0+i*0.25+0.5));if(p<=0.01)return;
+    o+=pg(440+(i-(n-1)/2)*sp,y,p,chip(0,0,sp-16,l,V.texts[i],i%2?'#fff3c4':'#d9f7ff'))});return o}
+function rchip(s,t,V,y){const p=bk(seg(s,t,t+0.6));if(p<=0.01)return '';
+  return pg(440,y,p,rc(-290,-44,580,88,GREEN,28,6)+tx(0,-8,22,trim(V.resLabel,40),INK,'middle',700,'opacity=".7"')+tx(0,30,38,cntText(V.resText,eo(seg(s,t,t+1.1)))))}
+function arrowR(x,y,len,col,w=14){return `<path d="M${x} ${y}H${x+len}M${x+len-34} ${y-34}L${x+len} ${y}L${x+len-34} ${y+34}" stroke="${col}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`}
+function ringSeg(cx,cy,r0,r1,a0,a1){const p=(r,a)=>`${cx+r*Math.cos(a)} ${cy+r*Math.sin(a)}`;const l=(a1-a0)>Math.PI?1:0;
+  return `M${p(r1,a0)}A${r1} ${r1} 0 ${l} 1 ${p(r1,a1)}L${p(r0,a1)}A${r0} ${r0} 0 ${l} 0 ${p(r0,a0)}Z`}
+
+function vPie(s,V){const pct=V.vals[0],base=V.vals[1],cx=270,cy=270,r=180,k=eo(seg(s,0.5,2.2)),ang=k*pct/100*6.2832,a0=-1.5708,a1=a0+ang;
+  let o=ci(cx,cy,r,GRAY,6);
+  if(ang>0.001){o+=`<path d="M${cx} ${cy}L${cx+r*Math.cos(a0)} ${cy+r*Math.sin(a0)}A${r} ${r} 0 ${ang>3.1416?1:0} 1 ${cx+r*Math.cos(a1)} ${cy+r*Math.sin(a1)}Z" fill="${V.C.acc2}" ${SK(6)}/>`}
+  o+=tx(cx,cy+r+62,64,fmt(pct*k,0)+'%')+pg(650,190,bk(seg(s,0.2,0.8)),tx(0,0,120,fmt(base,decs(base))))+tx(650,250,32,trim(V.labels[1]||'',22),INK,'middle',600,'opacity=".7"');
+  o+=rchip(s,2.4,V,596).replace('translate(440','translate(560');
+  return o}
+function vTag(s,V){const orig=V.vals[0],fin=V.res,pct=V.vals[1],up=fin>orig;
+  let o=`<g transform="translate(440 300) rotate(${-4+4*Math.sin(s*2)})"><path d="M-250 -90H110L260 0L110 90H-250Q-280 90 -280 60V-60Q-280 -90 -250 -90Z" fill="#fff3c4" ${SK(8)}/>${ci(-215,0,20,'#fff',6)}`;
+  o+=tx(-30,28,96,fmt(orig,decs(V.texts[0])),INK,'middle',800);
+  o+=ln(-190,0,-190+380*eo(seg(s,1.7,2.3)),0,12,PINK)+`</g>`;
+  o+=pg(700,150,bk(seg(s,1.0,1.7)),ci(0,0,78,up?PINK:GREEN,7)+tx(0,18,52,(up?'+':'−')+fmt(pct,decs(pct))+'%',INK));
+  const q=eo(seg(s,2.3,3.6));
+  o+=pg(440,540,bk(seg(s,2.3,2.9)),rc(-300,-70,600,140,GREEN,36,7)+tx(0,40,100,fmt(orig+(fin-orig)*q,decs(V.resText))));
+  o+=tx(440,420,34,V.resLabel,INK,'middle',700,`opacity="${seg(s,2.2,2.6)}"`);return o}
+function vGauge(s,V,kind){const cfg={bmi:[10,40,[[10,18.5,BLUE],[18.5,25,GREEN],[25,30,ORG],[30,40,'#ff4d6d']]],
+  ph:[0,14,[[0,3,'#ef4444'],[3,6,ORG],[6,8,GREEN],[8,11,'#38bdf8'],[11,14,'#a78bfa']]],
+  bf:[5,40,[[5,14,BLUE],[14,25,GREEN],[25,32,ORG],[32,40,'#ff4d6d']]]}[kind]||[0,100,[[0,100,GREEN]]];
+  const [mn,mx,zs]=cfg,cx=440,cy=440;let o='';
+  zs.forEach(z=>{const a0=Math.PI+(z[0]-mn)/(mx-mn)*Math.PI,a1=Math.PI+(z[1]-mn)/(mx-mn)*Math.PI;o+=`<path d="${ringSeg(cx,cy,190,300,a0,a1)}" fill="${z[2]}" ${SK(6)}/>`});
+  const frac=clamp((V.res-mn)/(mx-mn)),k=bk(seg(s,0.6,2.6));
+  const ang=Math.PI+frac*Math.PI*clamp(k,0,1.12);
+  o+=`<g transform="translate(${cx} ${cy}) rotate(${ang*180/Math.PI})"><path d="M-14 0L0 -150L14 0Z" transform="rotate(90)" fill="${INK}"/><path d="M0 -12H260V12H0Z" fill="${INK}"/></g>`+ci(cx,cy,34,'#fff',8);
+  o+=pg(cx,590,bk(seg(s,2.4,3.0)),tx(0,0,110,cntText(V.resText,eo(seg(s,2.4,3.4)))));
+  o+=tx(cx,630,30,V.resLabel,INK,'middle',700,'opacity=".6"');return o}
+function vBalance(s,V){const P=V.vals[0],rate=V.vals[1],mo=/year/i.test(V.texts[2]||'')?V.vals[2]*12:V.vals[2],i=rate/1200,E=V.res;let o='';
+  o+=ln(50,520,830,520,8);
+  for(let j=0;j<12;j++){const k=Math.round(j*mo/12),f=Math.pow(1+i,k),bal=Math.max(0,P*f-E*(f-1)/i),h=bal/P*340,t0=0.5+j*0.2,e=eo(seg(s,t0,t0+0.4));
+    o+=rc(60+j*64,520-h*e,48,h*e,j<4?V.C.acc2:(j<8?V.C.acc:GREEN),10,5)}
+  o+=pg(110,90,bk(seg(s,0.2,0.8)),`<path d="M-60 0L0 -60L60 0Z" fill="#ff5d8f" ${SK(7)}/>${rc(-44,0,88,70,'#fff',6,7)}`);
+  o+=pg(700,110,bk(seg(s,3.0,3.6)),ci(0,0,62,YEL,7)+tx(0,14,44,'EMI'))+rchip(s,3.2,V,590).replace('translate(440','translate(470');return o}
+function vGrowth(s,V){const pI=V.texts.findIndex(t=>/%/.test(t)),P=V.vals[0],r=(pI>=0?V.vals[pI]:5)/100,monthly=/month/i.test(V.texts.join(' '));
+  let T=V.vals.find((v,i)=>/year/i.test(V.texts[i]||'')&&!/%/.test(V.texts[i]||''));const f=y=>monthly?P*Math.pow(1+r/12,12*y):P*Math.pow(1+r,y);
+  if(!T){T=Math.max(1,Math.round(Math.log(V.res/P)/Math.log(monthly?1+r/12:1+r)/(monthly?12:1)))}
+  const n=Math.min(8,Math.max(2,Math.round(T))),maxV=f(T);let o=ln(50,540,830,540,8);
+  for(let j=0;j<=n;j++){const y=j*T/n,val=f(y),e=eo(seg(s,0.4+j*0.28,0.4+j*0.28+0.5)),ph=(P/maxV)*380,th=(val/maxV)*380,w=62,x=70+j*(740/(n+1));
+    o+=rc(x,540-ph*e,w,ph*e,'#c7d2fe',8,5)+rc(x,540-th*e,w,(th-ph)*e,GREEN,8,5);
+    if(e>0.9)o+=tx(x+w/2,540-th*e-14,26,j==0?'0':fmt(y,0)+'y',INK,'middle',700,'opacity=".7"')}
+  o+=pg(110,90,bk(seg(s,3.2,3.8)),ci(0,0,60,YEL,7)+tx(0,16,48,'$'))+rchip(s,3.3,V,610).replace('translate(440','translate(420');return o}
+function vConvert(s,V){const n=V.name.toLowerCase();let left=V.texts[0];if(/^[\d.,\s]+$/.test(left)&&V.texts[1]&&/from/i.test(V.labels[1]||''))left+=' '+V.texts[1];
+  const lp=bk(seg(s,0.3,0.9)),rp=bk(seg(s,2.2,2.8));let o='';
+  o+=pg(190,360,lp,rc(-160,-110,320,220,'#d9f7ff',36,7)+tx(0,-20,30,trim(V.labels[0],16),INK,'middle',600,'opacity=".65"')+tx(0,50,trim(left,10).length>8?44:58,trim(left,14)));
+  o+=pg(690,360,rp,rc(-160,-110,320,220,GREEN,36,7)+tx(0,-20,30,trim(V.resLabel,16),INK,'middle',600,'opacity=".65"')+tx(0,50,trim(V.resText,10).length>8?44:58,cntText(trim(V.resText,14),eo(seg(s,2.2,3.4)))));
+  for(let i=0;i<3;i++){const x=345+((s*120+i*60)%180),a=seg(s,0.9,1.3)*(1-seg(s,2.6,3.0));o+=`<path d="M${x-20} 330L${x+10} 360L${x-20} 390" stroke="${V.C.acc2}" stroke-width="16" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="${a*(1-(x-345)/200)}"/>`}
+  const ip=bk(seg(s,0.9,1.5));let ic;
+  if(/temp/.test(n)){const fill=eo(seg(s,1.2,3));ic=`${rc(-18,-110,36,150,'#fff',18,6)}${ci(0,60,36,'#ff4d6d',6)}${rc(-8,-110+150*(1-fill),16,150*fill,'#ff4d6d',8,0)}`}
+  else if(/length/.test(n))ic=`${rc(-110,-26,220,52,YEL,8,6)}<path d="M-80 -26V-4M-50 -26V-12M-20 -26V-4M10 -26V-12M40 -26V-4M70 -26V-12" stroke="${INK}" stroke-width="5"/>`;
+  else if(/currency|salary/.test(n))ic=ci(0,0,56,YEL,7)+tx(0,18,60,'$','#b9791a');
+  else ic=ci(0,0,56,'#fff',7)+tx(0,16,/data/.test(n)?36:44,/weight/.test(n)?'kg':/volume/.test(n)?'L':/data/.test(n)?'GB':'m²');
+  o+=pg(440,150,ip,ic);return o+rchip(s,3.4,V,600).replace('<g','<g opacity="0"') ;}
+function vMover(s,V,v){let o=chips(s,V,70,0.2);const gy=470;
+  const k=v=='car_acc'?Math.pow(seg(s,0.8,3.4),2):eo(seg(s,0.8,3.2)),x=130+520*k;
+  o+=rc(30,gy+56,820,44,'#cbd5e1',14,6);for(let i=0;i<9;i++)o+=rc(((i*110-s*260)%990+990)%990-70,gy+72,54,10,'#fff',5,0);
+  const moving=k>0.02&&k<0.98;
+  if(v.startsWith('car')){o+=`<g transform="translate(${x} ${gy+34})">`+rc(-95,-72,190,62,V.C.acc,26,7)+rc(-50,-120,104,56,'#fff',22,7)+rc(-36,-108,34,32,'#bfe9ff',6,4)+rc(8,-108,34,32,'#bfe9ff',6,4);
+    [-52,52].forEach(wx=>o+=`<g transform="translate(${wx} -6) rotate(${s*400})">${ci(0,0,28,INK,0)}${ci(0,0,12,'#fff',0)}${ln(-12,0,12,0,4,INK)}</g>`);o+='</g>';
+    if(moving)for(let i=0;i<3;i++)o+=rc(x-190-i*46,gy-28+i*22,64,9,INK,4,0,'opacity=".3"')}
+  else if(v=='crate'){o+=`<g transform="translate(${x} ${gy+56})">`+rc(-62,-124,124,124,YEL,10,7)+ln(-62,-124,62,0,6)+ln(62,-124,-62,0,6)+'</g>';
+    const pu=1+0.08*Math.sin(s*10);o+=pg(x-120,gy-6,pu*seg(s,0.5,0.9),arrowR(-110,0,100,PINK,18)+tx(-130,-34,48,'F',PINK))}
+  else{o+=`<g transform="translate(${x} ${gy-2}) rotate(${k*900})">`+ci(0,0,58,PINK,7)+`<path d="M-58 0H58M0 -58V58" stroke="${INK}" stroke-width="6" opacity=".35"/></g>`;
+    if(moving)o+=pg(x+90,gy-95,1,arrowR(0,0,90,V.C.acc2,14))}
+  return o+rchip(s,3.5,V,595)}
+function vFall(s,V){let o=chips(s,V,60,0.2);o+=rc(120,500,640,36,'#cbd5e1',12,6);
+  for(let i=0;i<=7;i++)o+=ln(150,120+i*50,i%2?175:195,120+i*50,5);o+=ln(150,120,150,500,6);
+  const u=seg(s,0.8,3.0),y=120+330*u*u;
+  for(let g=1;g<=3;g++){const ug=Math.max(0,u-0.07*g);o+=ci(440,120+330*ug*ug,50,PINK,0,`opacity="${0.18/g*2}"`)}
+  const sq=u>=1?1-0.25*Math.exp(-(s-3.0)*8):1;
+  o+=`<g transform="translate(440 ${y}) scale(${1+(1-sq)*0.8} ${sq})">`+ci(0,0,50,PINK,7)+`<path d="M-30 -20Q0 -40 30 -20" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round"/></g>`;
+  return o+rchip(s,3.3,V,610)}
+function vArc(s,V){let o=chips(s,V,60,0.2);o+=ln(60,520,830,520,8);
+  const u=eo(seg(s,0.8,3.4));let d='M100 520';for(let k=1;k<=24;k++){const t=k/24;d+=`L${100+700*t} ${520-4*340*t*(1-t)}`}
+  o+=`<path d="${d}" stroke="${V.C.acc2}" stroke-width="8" stroke-dasharray="4 18" stroke-linecap="round" fill="none"/>`;
+  const x=100+700*u,y=520-4*340*u*(1-u);
+  o+=ci(100,520,16,YEL,5)+`<path d="M150 520A50 50 0 0 0 144 495" stroke="${INK}" stroke-width="6" fill="none"/>`;
+  o+=`<g transform="translate(${x} ${y-44}) rotate(${u*720})">`+ci(0,0,44,ORG,7)+`<path d="M-44 0H44" stroke="${INK}" stroke-width="5"/></g>`;
+  if(u>=1)o+=pg(450,556,bk(seg(s,3.4,3.9)),ln(-350,0,350,0,6,GREEN)+tx(0,40,0.1,''));
+  return o+rchip(s,3.5,V,610)}
+function vCircuit(s,V){const x1=130,y1=190,x2=750,y2=450,L=2*(620+260);let o=chips(s,V,70,0.2);
+  o+=`<path d="M${x1} ${y1}H${x2}V${y2}H${x1}Z" fill="none" ${SK(10)}/>`;
+  o+=rc(x1-30,300,60,60,'#fff',0,0)+rc(x1-46,310,92,10,YEL,0,5)+rc(x1-26,336,52,10,V.C.acc,0,5)+tx(x1-90,340,40,'V',INK,'middle',800)+'';
+  o+=rc(370,y1-24,160,48,'#fff',0,0)+`<path d="M380 ${y1}l15 -26l20 52l20 -52l20 52l20 -52l20 52l15 -26" fill="none" ${SK(8)}/>`+tx(450,y1-46,36,'R');
+  const glow=clamp(seg(s,1.6,2.4));o+=ci(440,y2,50+6*Math.sin(s*8)*glow,'#fff3b0',0,`opacity="${0.5*glow}"`)+ci(440,y2,30,glow>0.3?YEL:'#fff',7);
+  for(let i=0;i<18;i++){const d=((i/18+s*0.22*clamp(seg(s,0.4,1.0)))%1)*L;let px,py;
+    if(d<620){px=x1+d;py=y1}else if(d<880){px=x2;py=y1+(d-620)}else if(d<1500){px=x2-(d-880);py=y2}else{px=x1;py=y2-(d-1500)}
+    o+=ci(px,py,10,V.C.acc,4)}
+  return o+rchip(s,3.4,V,595)}
+function vWave(s,V){let o=chips(s,V,70,0.2),d='';const lam=300;
+  for(let x=60;x<=820;x+=8)d+=(x==60?'M':'L')+x+' '+(350-110*Math.sin(6.2832*(x/lam)-s*4));
+  o+=`<path d="${d}" stroke="${V.C.acc2}" stroke-width="12" fill="none" stroke-linecap="round"/>`+ln(60,350,820,350,3,INK,'opacity=".25"');
+  const bp=seg(s,0.8,1.4);o+=`<g opacity="${bp}">`+ln(60+lam*0.25,215,60+lam*1.25,215,6)+ln(60+lam*0.25,205,60+lam*0.25,225,6)+ln(60+lam*1.25,205,60+lam*1.25,225,6)+tx(60+lam*0.75,190,40,'λ  /  T')+'</g>';
+  const dx=60+((s*160)%760);o+=ci(dx,350-110*Math.sin(6.2832*(dx/lam)-s*4),18,PINK,6);return o+rchip(s,3.2,V,590)}
+function vOrbit(s,V){let o=chips(s,V,70,0.2);const pul=1+0.12*Math.sin(s*6);
+  o+=ci(200,360,100,V.C.acc2,8)+ci(690,360,46,ORG,7)+`<path d="M310 360H640" stroke="${INK}" stroke-width="5" stroke-dasharray="14 14"/>`;
+  const p=seg(s,0.8,1.4);o+=`<g opacity="${p}">`+pg(380,360,pul,arrowR(-30,0,60,PINK,12))+pg(570,360,pul,`<g transform="scale(-1 1)">${arrowR(-30,0,60,PINK,12)}</g>`)+tx(470,330,44,'F',PINK)+'</g>';
+  o+=tx(200,375,40,'m₁','#fff')+tx(690,372,28,'m₂','#fff')+tx(470,420,30,'r',INK,'middle',700,'opacity=".6"');return o+rchip(s,3.2,V,590)}
+const MASS={H:1.008,C:12.011,N:14.007,O:15.999,Na:22.99,Mg:24.305,Al:26.982,S:32.06,Cl:35.45,K:39.098,Ca:40.078,Fe:55.845};
+const ECOL={H:'#e8ebff',C:'#9ca3af',O:'#ff6b6b',N:'#60a5fa',Na:'#c084fc',Cl:'#4ade80',S:YEL};
+function vAtoms(s,V){const els=[...String(V.texts[0]).matchAll(/([A-Z][a-z]?)(\d*)/g)].map(m=>({e:m[1],n:+(m[2]||1)})).slice(0,3);
+  let o='';const sp=760/els.length;
+  els.forEach((a,i)=>{const t0=0.5+i*0.6,p=bk(seg(s,t0,t0+0.5)),m=MASS[a.e],r=52+Math.min(44,(m||12)*1.6),x=440+(i-(els.length-1)/2)*sp;
+    o+=pg(x,270,p,ci(0,0,r,ECOL[a.e]||BLUE,7)+tx(0,16,56,a.e)+(a.n>1?tx(r*0.7,-r*0.55,34,'×'+a.n,INK,'middle',800):''));
+    if(m&&p>0.8)o+=tx(x,270+r+50,34,'×'+a.n+' = '+fmt(a.n*m,3),INK,'middle',700);
+    if(i>0)o+=tx(x-sp/2,285,56,'+',INK,'middle',800,`opacity="${p}"`)});
+  return o+rchip(s,2.9,V,560)}
+function vBeaker(s,V){const mol=V.vals[0],vol=V.vals[1],lvl=0.35+0.45*clamp(vol/6);let o='';
+  const top=140,bot=500,wl=bot-(bot-top)*lvl,xl=y=>270+(y-top)*(30/360),xr=y=>610-(y-top)*(30/360);
+  const wy=bot-(bot-top)*lvl*eo(seg(s,0.3,1.4));
+  o+=`<path d="M${xl(wy)} ${wy}L${xr(wy)} ${wy}L${xr(bot)} ${bot}L${xl(bot)} ${bot}Z" fill="#a5e8ff"/><path d="M270 ${top}L${300} ${bot}H580L610 ${top}" fill="none" ${SK(9)}/>`;
+  const nd=Math.round(clamp(mol,0.5,6)*4);
+  for(let i=0;i<nd;i++){const t0=1.2+i*0.12,u=eo(seg(s,t0,t0+0.7)),yy=60+(wl+40+(i*37)%(bot-wl-70)-60)*u,xx=330+(i*53)%240+10*Math.sin(s*2+i);if(u>0.01)o+=ci(xx,yy,14,V.C.acc2,4)}
+  o+=tx(440,590,30,trim(V.labels[1]||'',20)+': '+V.texts[1],INK,'middle',700,'opacity=".7"');
+  return o+rchip(s,3.2,V,100).replace('translate(440 100)','translate(440 60) scale(.8)')}
+function vGas(s,V){let o='';const comp=eo(seg(s,1,3)),top=190+60*comp;
+  o+=rc(250,top-26,380,26,'#9ca3af',8,6)+ln(440,top-26,440,110,10)+rc(400,86,80,26,INK,8,0)+`<path d="M250 ${top}V500H630V${top}" fill="none" ${SK(9)}/>`;
+  for(let i=0;i<16;i++){const x=275+330*(0.5+0.5*Math.sin(1.7*s*(0.6+(i%5)*0.15)+i*1.3)),y=top+24+(476-top-24)*(0.5+0.5*Math.sin(2.1*s*(0.5+(i%4)*0.2)+i*2.1));o+=ci(x,y,13,i%3?V.C.acc2:PINK,4)}
+  const tf=eo(seg(s,0.4,1.6));o+=rc(120,160+280*(1-tf),30,280*tf,'#ff4d6d',10,0)+`<path d="M120 160V440" stroke="${INK}" stroke-width="6" fill="none"/>`+ci(135,470,34,'#ff4d6d',6);
+  o+=tx(440,560,30,trim(V.labels.map((l,i)=>V.texts[i]).join('  •  '),44),INK,'middle',700,'opacity=".7"');return o+rchip(s,3.2,V,615)}
+function vBars(s,V,v){let data=[];
+  if(v=='avg')data=allNums(V.texts[0]).map(x=>[x,1]);
+  else if(v=='gpa')data=V.texts.map(t=>{const a=allNums(t);return [a[a.length-1],a[0]]});
+  else data=V.texts.map(t=>{const a=allNums(t);return [a[0],a[1]]});
+  data=data.filter(d=>isFinite(d[0])&&isFinite(d[1])).slice(0,6);
+  const mx=v=='avg'?Math.max(...data.map(d=>d[0]),V.res)*1.15:Math.max(4,...data.map(d=>d[0])),tw=data.reduce((a,d)=>a+d[1],0);
+  let o=ln(50,540,830,540,8),x=70;const gap=16,W=740-gap*(data.length-1);
+  data.forEach((d,i)=>{const w=W*d[1]/tw,e=eo(seg(s,0.4+i*0.35,0.4+i*0.35+0.6)),h=d[0]/mx*380*e;
+    o+=rc(x,540-h,w,h,[V.C.acc2,V.C.acc,YEL,PINK,GREEN,ORG][i%6],10,5);if(e>0.9)o+=tx(x+w/2,540-h-14,30,fmt(d[0],decs(d[0])),INK,'middle',800);x+=w+gap});
+  const lp=seg(s,2.4+data.length*0.15,3.2+data.length*0.15),ly=540-V.res/mx*380;
+  o+=`<path d="M50 ${ly}H${50+780*lp}" stroke="${PINK}" stroke-width="8" stroke-dasharray="18 12" fill="none" stroke-linecap="round"/>`;
+  return o+rchip(s,3.4+data.length*0.15,V,610)}
+function vShape(s,V){const circle=/circle/i.test(V.texts[0]);let o='';const k=eo(seg(s,0.5,2.2));
+  if(circle){const r=V.vals[1],R=190;o+=ci(440,300,R,'#e8ebff',7)+`<path d="M440 300L${440+R*Math.cos(-1.5708)} ${300+R*Math.sin(-1.5708)}A${R} ${R} 0 ${k>0.5?1:0} 1 ${440+R*Math.cos(-1.5708+k*6.2832)} ${300+R*Math.sin(-1.5708+k*6.2832)}Z" fill="${V.C.acc}" ${SK(6)}/>`;
+    o+=ln(440,300,630,300,8,PINK)+tx(535,285,38,'r = '+fmt(r,decs(r)),INK,'middle',800)}
+  else{const L=V.vals[1],W=V.vals[2],cell=Math.min(480/L,300/W),x0=440-L*cell/2,y0=300-W*cell/2,cnt=Math.floor(L*W*k);
+    for(let i=0;i<L*W;i++){const cx=i%L,cy=Math.floor(i/L);o+=rc(x0+cx*cell,y0+cy*cell,cell,cell,i<cnt?V.C.acc:'#e8ebff',0,3)}
+    o+=rc(x0,y0,L*cell,W*cell,'none',0,8)+tx(440,y0-22,40,'l = '+L)+tx(x0-60,300,40,'w = '+W)}
+  return o+tx(440,560,34,'?',INK,'middle',800,'opacity="0"')+rchip(s,2.5,V,600)}
+function vSqrt(s,V){const n=V.vals[0],side=Math.max(1,Math.round(Math.sqrt(n))),cell=Math.min(36,380/side),x0=440-side*cell/2,y0=270-side*cell/2,cnt=Math.floor(n*eo(seg(s,0.4,2.4)));let o='';
+  for(let i=0;i<Math.min(n,400);i++)o+=rc(x0+(i%side)*cell,y0+Math.floor(i/side)*cell,cell,cell,i<cnt?(Math.floor(i/side)%2?V.C.acc:V.C.acc2):'#e8ebff',0,2);
+  o+=tx(440,y0-18,40,'√'+fmt(n,decs(n))+' ?',INK,'middle',800,`opacity="${seg(s,0.2,0.6)}"`)+tx(x0-50,270,44,side,PINK,'middle',800,`opacity="${seg(s,2.2,2.6)}"`)+tx(440,y0+side*cell+50,44,side,PINK,'middle',800,`opacity="${seg(s,2.2,2.6)}"`);
+  return o+rchip(s,2.8,V,600)}
+function vPower(s,V){const isLog=/log/i.test(V.name),b=isLog?V.vals[1]:V.vals[0],ex=isLog?Math.round(V.res):V.vals[1],n=Math.min(ex,10);let o=ln(50,520,830,520,8);
+  const mxv=Math.pow(b,ex);
+  for(let k=0;k<=n;k++){const e=eo(seg(s,0.4+k*0.22,0.4+k*0.22+0.4)),val=Math.pow(b,k),h=Math.max(8,val/mxv*330)*e,w=Math.min(60,720/(n+1)-8),x=70+k*(740/(n+1));
+    o+=rc(x,520-h,w,h,k==n?GREEN:(k%2?V.C.acc:V.C.acc2),8,5);if(e>0.9&&(k>=n-2||k==0))o+=tx(x+w/2,520-h-14,26,fmt(val,0),INK,'middle',800)}
+  o+=tx(440,590,40,isLog?b+' ^ ? = '+fmt(V.vals[0],0):b+' ^ '+ex,INK,'middle',800);return o+rchip(s,3.2,V,100).replace('translate(440 100)','translate(270 70) scale(.7)')}
+function vFraction(s,V){const [a,b]=String(V.texts[0]).split('/').map(Number),m=String(V.resText).split('/').map(Number),c=m[0],d=m[1];let o='';
+  const pie=(cx,cy,r,n,k,col,vis)=>{let q='';for(let i=0;i<n;i++){const a0=-1.5708+i*6.2832/n,a1=a0+6.2832/n;q+=`<path d="M${cx} ${cy}L${cx+r*Math.cos(a0)} ${cy+r*Math.sin(a0)}A${r} ${r} 0 0 1 ${cx+r*Math.cos(a1)} ${cy+r*Math.sin(a1)}Z" fill="${i<k?col:'#e8ebff'}" ${SK(n>12?3:6)}/>`}return `<g opacity="${vis}">${q}</g>`};
+  const k1=Math.floor(a*eo(seg(s,0.5,1.8)));o+=pie(220,300,170,b,k1,V.C.acc2,bk(seg(s,0.3,0.6)))+tx(220,540,64,a+'/'+b,INK,'middle',800,`opacity="${seg(s,0.4,0.8)}"`);
+  o+=arrowR(410,300,90,PINK,16).replace('<path',`<path opacity="${seg(s,1.9,2.3)}"`);
+  const k2=Math.floor(c*eo(seg(s,2.4,3.2)));o+=pie(660,300,170,d,k2,GREEN,bk(seg(s,2.2,2.6)))+tx(660,540,64,c+'/'+d,INK,'middle',800,`opacity="${seg(s,2.4,2.8)}"`);return o}
+function vGlass(s,V){const lit=V.res,f=clamp(lit/5)*0.75+0.15,k=eo(seg(s,0.5,2.8));let o='';const top=110,bot=470,wy=bot-(bot-top)*f*k;
+  const xl=y=>300+(y-top)*(30/360),xr=y=>580-(y-top)*(30/360);
+  o+=`<path d="M${xl(wy)} ${wy}L${xr(wy)} ${wy}L${xr(bot)} ${bot}L${xl(bot)} ${bot}Z" fill="#7dd3fc"/><path d="M300 ${top}L330 ${bot}H550L580 ${top}" fill="none" ${SK(9)}/>`;
+  for(let i=0;i<6;i++){const u=((s*0.5+i*0.17)%1);o+=ci(340+(i*41)%200,bot-10-(bot-wy-30)*u,6+i%3*2,'#fff',3,`opacity="${0.8*(1-u)}"`)}
+  const dp=seg(s,0.2,0.6)*(1-seg(s,1.6,1.9));o+=`<path d="M440 ${40+60*seg(s,0.2,1.8)}q20 30 0 44q-20 -14 0 -44z" fill="#38bdf8" ${SK(5)} opacity="${dp}"/>`;
+  o+=tx(440,545,32,V.labels.map((l,i)=>V.texts[i]).join('  •  ').slice(0,46),INK,'middle',700,'opacity=".7"');return o+rchip(s,3.0,V,610)}
+function vFlame(s,V){const p=bk(seg(s,0.4,1.4)),w=1+0.05*Math.sin(s*9);let o='';
+  o+=pg(440,310,p*w,`<path d="M0 -190C60 -110 130 -70 130 20C130 100 70 150 0 150C-70 150 -130 100 -130 20C-130 -30 -90 -60 -70 -100C-50 -40 -20 -50 0 -190Z" fill="#ff9f43" ${SK(9)}/><path d="M0 -60C40 -10 80 10 80 60C80 110 40 140 0 140C-40 140 -80 110 -80 60C-80 20 -40 0 0 -60Z" fill="${YEL}" ${SK(6)}/>`);
+  const ic=[[120,190,'#4ade80'],[760,200,'#ff5d8f'],[130,470,YEL],[750,470,'#7dd3fc']];
+  ic.forEach((c,i)=>{const q=bk(seg(s,1.2+i*0.25,1.8+i*0.25));o+=pg(c[0],c[1]+6*Math.sin(s*2+i),q,ci(0,0,56,c[2],7)+tx(0,14,44,['🍎','💪','🥗','💧'][i]))});
+  return o+tx(440,560,32,V.labels.map((l,i)=>V.texts[i]).join('  •  ').slice(0,44),INK,'middle',700,'opacity=".6"')+rchip(s,2.6,V,610)}
+function vFormula(s,V){const f=V.formula||V.name,tot=f.replace(/\|/g,'').length,n=Math.floor(tot*eo(seg(s,0.4,2.6)));const L=[];
+  f.split('|').forEach(part=>{let cur='';part.split(' ').forEach(w=>{if((cur+' '+w).trim().length>22&&cur){L.push(cur);cur=w}else cur=(cur+' '+w).trim()});if(cur)L.push(cur)});
+  let o='',used=0;L.forEach((l,i)=>{const take=Math.max(0,Math.min(l.length,n-used));used+=l.length;o+=tx(440,150+i*90,64,l.slice(0,take)+((take<l.length&&take>0)?'|':''),INK,'middle',800)});
+  o+=chips(s,V,430,2.4);return o+rchip(s,3.6,V,560)}
+function viz(kind,s,V){const [k,v]=String(kind||'formula').split('_');
+  const m={pie:vPie,tag:vTag,balance:vBalance,growth:vGrowth,convert:vConvert,fall:vFall,arc:vArc,circuit:vCircuit,wave:vWave,orbit:vOrbit,atoms:vAtoms,beaker:vBeaker,gas:vGas,shape:vShape,sqrt:vSqrt,power:vPower,fraction:vFraction,glass:vGlass,flame:vFlame,formula:vFormula};
+  let body;try{body=k=='gauge'?vGauge(s,V,v):k=='mover'?vMover(s,V,v):k=='bars'?vBars(s,V,v):(m[k]||vFormula)(s,V)}catch(e){body=vFormula(s,V)}
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 660" width="880" height="660">${body}</svg>`}
+
 const D = __DATA__;
 const C=D.colors;
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
@@ -448,21 +657,34 @@ const words=D.hook_text.split(/\s+/).filter(Boolean);
 words.forEach((w,i)=>{const sp=a(h('span','w',w),0.25+i*0.12,'word');if(i==words.length-1)sp.style.color=C.acc;hk.appendChild(sp)});
 o.c.appendChild(hk);subtitle(o,0);
 
-// ===== scene 2: inside the eye -> themed world + calculator demo =====
+// ===== scene 2: PURPOSE - through the eye into a themed world, then an animated graphic of what the calculator is for =====
 o=mkScene(2);
 o.art.innerHTML=world(D.cat,'b',C);
-o.props=SLOTS.map((_,i)=>$('bp'+i));o.clouds=[0,1,2].map(i=>$('bc'+i));
+o.props=SLOTS.map((_,i)=>$('bp'+i));o.clouds=[0,1,2].map(i=>$('bc'+i));o.mask=[1,1,1,0,0];
+const V={C,name:D.calc_name,labels:D.inputs.map(i=>i.label),texts:D.inputs.map(i=>i.value),vals:D.inputs.map(i=>nn(i.value)),
+  resLabel:D.result_label,resText:String(D.result_value),res:nn(D.result_value),formula:D.formula||''};
+const ptitle=a(h('div','ptitle',D.purpose_text),0.45,'pop');
+const panel=a(h('div','panel'),0.15,'pop');o.viz=h('div','viz');panel.appendChild(o.viz);
+o.c.append(ptitle,panel);
+if(D.formula&&!/^formula/.test(D.visual))o.c.appendChild(a(h('div','fchip',D.formula.replace(/\|/g,'  →  ')),1.2,'up'));
+subtitle(o,1);
+
+// ===== scene 3: demo (typing, cursor, click) =====
+o=mkScene(3);
+o.art.innerHTML=world(D.cat,'c',C);
+o.props=SLOTS.map((_,i)=>$('cp'+i));o.clouds=[0,1,2].map(i=>$('cc'+i));
 const card=a(h('div','card'),0.0,'fade');card.dataset.float=1;
+if(D.inputs.length>=4)card.classList.add('compact');
 const head=a(h('div','chead'),0.15,'up');head.append(h('span','ce',D.emoji),h('span','cn',D.calc_name));card.appendChild(head);
 D.inputs.forEach((inp,i)=>{const t0=0.7+i*1.3;const f=a(h('div','field'),t0,'up');
   const v=h('div','val typed');v.dataset.text=inp.value;v.dataset.start=t0+0.4;v.dataset.speed=10;
   f.append(h('div','lab',inp.label),v);card.appendChild(f)});
 const tb=0.7+D.inputs.length*1.3;
 const btnWrap=mkBtn(D.calc_label,'',tb,tb+0.9,true);card.appendChild(btnWrap);
-o.c.appendChild(card);subtitle(o,1);
+o.c.appendChild(card);subtitle(o,2);
 
-// ===== scene 3: the result =====
-o=mkScene(3);
+// ===== scene 4: the result (count-up, glow, burst) =====
+o=mkScene(4);
 o.art.innerHTML=world(D.cat,'r',C);
 o.props=SLOTS.map((_,i)=>$('rp'+i));o.clouds=[0,1,2].map(i=>$('rc'+i));
 o.rays=h('div','rays');o.art.appendChild(o.rays);
@@ -471,21 +693,21 @@ const num=h('div','num');
 if(m&&!/^\//.test(m[3])){num.classList.add('count');num.dataset.pre=m[1];num.dataset.suf=m[3];
   num.dataset.to=parseFloat(m[2].replace(/,/g,''));num.dataset.dec=(m[2].split('.')[1]||'').length;
   num.dataset.start=0.7;num.dataset.dur=1.6;num.textContent=m[1]+'0'+m[3]}else{num.textContent=D.result_value}
-const rc=a(h('div','rcard'),0.35,'pop');rc.append(h('div','rl',D.result_label),num,h('div','rn',D.calc_name));
-o.c.append(a(h('div','okc','✓'),0.1,'pop'),rc);subtitle(o,2);
+const rc2=a(h('div','rcard'),0.35,'pop');rc2.append(h('div','rl',D.result_label),num,h('div','rn',D.calc_name));
+o.c.append(a(h('div','okc','✓'),0.1,'pop'),rc2);subtitle(o,3);
 
-// ===== scene 4: pull out of the eye -> happy ending + call to action =====
+// ===== scene 5: pull out of the eye -> happy ending + call to action =====
 o=mkScene(2);
 o.art.innerHTML=room('happy','d',C);charRefs(o,'d');
 o.c.className='topbox';
 const ctaWrap=mkBtn(D.cta,'big2',1.1,2.2,false);ctaWrap.dataset.pulse=2.5;
 o.c.append(a(h('div','brand',D.site_name),0.7,'up'),a(h('div','tag',D.site_tag),0.9,'fade'),ctaWrap,a(h('div','url',D.site_url),1.5,'up'));
-subtitle(o,3);
+subtitle(o,4);
 
 // ===== timeline =====
 const SC=D.scenes;
 const ZPRE=0.9,ZLEN=1.25,E=[592,811],PR=9,KMAX=150;
-const T1=SC[1].start-ZPRE,T3=SC[3].start-0.05;
+const T1=SC[1].start-ZPRE,T3=SC[4].start-0.05;
 const kIn=t=>Math.exp(Math.log(KMAX)*Math.pow(clamp((t-T1)/ZLEN),1.8));
 const kOut=t=>Math.exp(Math.log(KMAX)*(1-easeOut(clamp((t-T3)/1.0))));
 function setZoom(o,k){o.zg.setAttribute('transform',`translate(${E[0]} ${E[1]}) scale(${k}) translate(${-E[0]} ${-E[1]})`)}
@@ -499,24 +721,28 @@ function charLife(o,t,k){
   o.fl.forEach((f,i)=>{f.setAttribute('transform',`translate(${P[i][0]} ${P[i][1]+Math.sin(t*2+i*2)*14}) rotate(${Math.sin(t*1.5+i)*12})`)});
 }
 function updProps(o,t,local){
-  (o.props||[]).forEach((g,i)=>{if(!g)return;const p=clamp((local+0.8-i*0.12)/0.55),s=Math.max(0,easeBack(p)*SLOTS[i][2]);
+  (o.props||[]).forEach((g,i)=>{if(!g)return;
+    if(o.mask&&o.mask[i]){g.setAttribute('transform','translate(0 0) scale(0)');return}
+    const p=clamp((local+0.8-i*0.12)/0.55),s=Math.max(0,easeBack(p)*SLOTS[i][2]);
     g.setAttribute('transform',`translate(${SLOTS[i][0]} ${SLOTS[i][1]+Math.sin(t*1.6+i*1.3)*14}) rotate(${Math.sin(t*1.1+i)*7}) scale(${s})`)});
   (o.clouds||[]).forEach((g,i)=>{if(g)g.setAttribute('transform',`translate(${((t*(18+i*9)+i*420)%1500)-210} ${420+i*330})`)});
 }
 function visible(i,t){
+  const s0=SC[i].start,s1=i+1<SC.length?SC[i+1].start:1e9;
   if(i==0)return {on:t<SC[1].start+0.45,op:1,clip:'none'};
-  if(i==1){const r=PR*kIn(t);return {on:t>=T1&&t<SC[2].start+0.12,op:clamp((SC[2].start+0.12-t)/0.24),
-    clip:r<1300?`circle(${r}px at ${E[0]}px ${E[1]}px)`:'none'}}
-  if(i==2){const p=clamp((t-(SC[3].start-0.55))/0.6),r=1700*(1-easeIO(p));
-    return {on:t>=SC[2].start-0.12&&t<SC[3].start+0.06,op:clamp((t-(SC[2].start-0.12))/0.24),clip:p>0?`circle(${r}px at ${E[0]}px ${E[1]}px)`:'none'}}
-  return {on:t>=SC[3].start-0.55,op:1,clip:'none'}}
+  if(i==1){const r=PR*kIn(t);return {on:t>=T1&&t<s1+0.12,op:clamp((s1+0.12-t)/0.24),clip:r<1300?`circle(${r}px at ${E[0]}px ${E[1]}px)`:'none'}}
+  if(i==2)return {on:t>=s0-0.12&&t<s1+0.12,op:Math.min(clamp((t-(s0-0.12))/0.24),clamp((s1+0.12-t)/0.24)),clip:'none'};
+  if(i==3){const p=clamp((t-(s1-0.55))/0.6),r=1700*(1-easeIO(p));
+    return {on:t>=s0-0.12&&t<s1+0.06,op:clamp((t-(s0-0.12))/0.24),clip:p>0?`circle(${r}px at ${E[0]}px ${E[1]}px)`:'none'}}
+  return {on:t>=s0-0.55,op:1,clip:'none'}}
 
 // ===== bursts: confetti + shockwave + camera shake =====
 const COLS=[C.acc,C.acc2,'#ffd166','#ff5d8f','#ffffff'];
 const bursts=[
- {t0:SC[1].start+tb+0.9,el:btnWrap,n:26,life:0.9,sp:700,shake:6,ring:false},
- {t0:SC[2].start+2.3,pos:[540,790],n:80,life:1.8,sp:1100,shake:16,ring:true},
- {t0:SC[3].start+1.2,el:ctaWrap,n:60,life:1.6,sp:1000,shake:8,ring:true}];
+ {t0:SC[2].start+tb+0.9,el:btnWrap,n:26,life:0.9,sp:700,shake:6,ring:false},
+ {t0:SC[3].start+2.3,pos:[540,790],n:80,life:1.8,sp:1100,shake:16,ring:true},
+ {t0:SC[4].start+1.2,el:ctaWrap,n:60,life:1.6,sp:1000,shake:8,ring:true}];
+
 function drawBurst(ctx,b,t){
   const e=t-b.t0;if(e<0||e>b.life)return;
   if(!b.pos){const r=b.el.getBoundingClientRect();b.pos=[r.left+r.width/2,r.top+r.height/2]}
@@ -549,10 +775,11 @@ window.render=function(t){
   let sx=0,sy=0;
   bursts.forEach(b=>{const e=t-b.t0;if(e>0&&e<0.6){const k=Math.exp(-e*7)*b.shake;sx+=Math.sin(e*85)*k;sy+=Math.cos(e*70)*k}});
   stage.style.transform=`translate(${sx}px,${sy}px)`;
-  const bT=SC[2].start;   // light-sweep wipe + glitch between demo and result
-  stage.style.textShadow=Math.abs(t-bT)<0.14?'9px 0 rgba(255,0,90,.85),-9px 0 rgba(0,220,255,.85)':'none';
-  const wp=(t-(bT-0.3))/0.6;
-  wipe.style.transform=`translateX(${(wp>0&&wp<1)?-2600+5200*wp:-4000}px) skewX(-8deg)`;wipe.style.opacity=(wp>0&&wp<1)?1:0;
+  const bnd=[SC[2].start,SC[3].start];   // light-sweep wipe + glitch: purpose -> demo -> result
+  stage.style.textShadow=bnd.some(b=>Math.abs(t-b)<0.14)?'9px 0 rgba(255,0,90,.85),-9px 0 rgba(0,220,255,.85)':'none';
+  let wx=-4000,wo=0;
+  bnd.forEach(b=>{const wp=(t-(b-0.3))/0.6;if(wp>0&&wp<1){wx=-2600+5200*wp;wo=1}});
+  wipe.style.transform=`translateX(${wx}px) skewX(-8deg)`;wipe.style.opacity=wo;
 
   scenes.forEach((o,i)=>{
     const S=SC[i],local=t-S.start,v=visible(i,t),el=o.el;
@@ -561,10 +788,11 @@ window.render=function(t){
     el.style.clipPath=v.clip;
     updSyms(o,t);
     if(i==0){const k=kIn(t);setZoom(o,k);charLife(o,t,k);o.ui.style.opacity=1-clamp((t-T1)/0.3)}
-    if(i==3){const k=kOut(t);setZoom(o,k);charLife(o,t,k)}
-    if(i==1||i==2){updProps(o,t,local);o.c.style.transform=`scale(${1+0.04*clamp(local/S.dur)}) rotate(${Math.sin(t*0.5)*0.4}deg)`}
-    if(i==2)o.rays.style.transform=`rotate(${t*14}deg)`;
-    if(i==1){const p=clamp((local+ZPRE)/ZLEN);o.art.style.transform=`scale(${1+0.35*(1-easeOut(p))})`}
+    if(i==4){const k=kOut(t);setZoom(o,k);charLife(o,t,k)}
+    if(i>=1&&i<=3){updProps(o,t,local);o.c.style.transform=`scale(${1+0.04*clamp(local/S.dur)}) rotate(${Math.sin(t*0.5)*0.4}deg)`}
+    if(i==3)o.rays.style.transform=`rotate(${t*14}deg)`;
+    if(i==1){const p=clamp((local+ZPRE)/ZLEN);o.art.style.transform=`scale(${1+0.35*(1-easeOut(p))})`;
+      o.viz.innerHTML=viz(D.visual,Math.max(0,local-0.3),V)}
 
     el.querySelectorAll('[data-kind]').forEach(e=>{
       const p=clamp((local-parseFloat(e.dataset.in))/0.6),q=easeOut(p),k=e.dataset.kind;
@@ -705,18 +933,21 @@ def make_music(total, out):
 def build_audio(voice, timing, inputs, total):
     S = timing
     ev = [(S[1]["start"] - 1.0, "riser", 0.7), (S[1]["start"] - 0.5, "whoosh", 0.7),
-          (S[2]["start"] - 0.35, "whoosh", 0.6), (S[3]["start"] - 0.6, "whoosh", 0.7)]
+          (S[2]["start"] - 0.35, "whoosh", 0.6), (S[3]["start"] - 0.35, "whoosh", 0.6),
+          (S[4]["start"] - 0.6, "whoosh", 0.7)]
     ev += [(S[0]["start"] + 0.1, "pop", 0.5), (S[0]["start"] + 0.5, "pop", 0.4)]
-    ds = S[1]["start"]
+    ps = S[1]["start"]                                   # purpose graphic beats
+    ev += [(ps + 0.45, "pop", 0.5), (ps + 1.0, "pop", 0.4), (ps + 2.3, "pop", 0.4), (ps + 3.3, "ding", 0.4)]
+    ds = S[2]["start"]
     for i, inp in enumerate(inputs):
         t0 = 0.7 + i * 1.3
         ev.append((ds + t0, "pop", 0.4))
         ev += [(ds + t0 + 0.4 + k / 10, "tick", 0.35) for k in range(min(len(str(inp["value"])), 14))]
     tb = 0.7 + len(inputs) * 1.3
     ev += [(ds + tb, "pop", 0.5), (ds + tb + 0.9, "click", 0.8)]
-    rs = S[2]["start"]
+    rs = S[3]["start"]
     ev += [(rs + 0.1, "pop", 0.5), (rs + 0.7, "riser", 0.5), (rs + 2.3, "ding", 0.7)]
-    cs = S[3]["start"]
+    cs = S[4]["start"]
     ev += [(cs + 0.8, "ding", 0.4), (cs + 1.1, "pop", 0.5), (cs + 1.15, "ding", 0.5)]
 
     extra, parts = [], ["[0:a]volume=1.0[v]"]
@@ -819,8 +1050,9 @@ def main():
         notes.append("no example in calculators.csv: check the on-screen numbers before posting")
 
     # ---- voice-over, scene by scene
-    inputs = d["inputs"][:3]
+    inputs = d["inputs"][:4]
     plan = [(d["hook_narration"], 3.4),
+            (d["purpose_narration"], 5.6),
             (d["demo_narration"], 1.4 + 1.3 * len(inputs) + 0.9),
             (d["result_narration"], 4.4),
             (d["cta_narration"], 4.8)]
@@ -849,8 +1081,10 @@ def main():
     en = d.get("english_subtitles")
     data = {
         "dpr": SCALE, "cat": (row.get("category") or "math").strip().lower(),
-        "narr_en": [str(x) for x in en[:4]] if isinstance(en, list) and len(en) >= 4 and lang != "english" else None,
+        "narr_en": [str(x) for x in en[:5]] if isinstance(en, list) and len(en) >= 5 and lang != "english" else None,
         "site_tag": CFG.get("site_tagline", ""),
+        "purpose_text": d["purpose_text"], "formula": (row.get("formula") or "").strip(),
+        "visual": (row.get("visual") or "formula").strip(),
         "rtl": lang == "urdu", "colors": CFG["colors"], "emoji": row.get("emoji") or "🧮",
         "calc_name": row["name"], "hook_text": d["hook_text"], "inputs": inputs,
         "result_label": d["result_label"], "result_value": str(d["result_value"]),
