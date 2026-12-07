@@ -18,10 +18,14 @@ import asyncio
 import csv
 import datetime
 import json
+import multiprocessing as mp
 import os
+import random
 import re
+import shutil
 import subprocess
 import time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import requests
@@ -30,6 +34,7 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "output"
 WORK = OUT / "work"
 LOG = ROOT / "posts_log.csv"
+PERF = ROOT / "performance.csv"      # you paste Instagram numbers here -> the agent learns from them
 CFG = json.load(open(ROOT / "config.json", encoding="utf-8"))
 
 QUALITY = (os.getenv("QUALITY") or CFG.get("quality", "4k")).strip().lower()
@@ -66,6 +71,17 @@ SITUATIONS = {   # what the viewer sees in scene 1, so the script and the pictur
 BANNED = re.compile(r"\b(best|number one|no\.? ?1|#1|guarantee\w*|100 ?%|miracle|cure[sd]?)\b", re.I)
 
 
+TIMES, _LAP = {}, [time.time()]
+
+
+def lap(name):
+    """Records how many seconds the step since the previous lap took (shown in the log and report)."""
+    now = time.time()
+    TIMES[name] = round(now - _LAP[0], 1)
+    _LAP[0] = now
+    print(f"[time] {name}: {TIMES[name]} s", flush=True)
+
+
 def run(cmd):
     try:
         return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
@@ -75,6 +91,36 @@ def run(cmd):
 
 
 # ================================================================ 1. PLAN
+def learn_from_results():
+    """Reads performance.csv (numbers copied from Instagram Insights) and joins it with posts_log.csv.
+    Returns the best angles and the best hooks once there are at least 6 scored posts."""
+    if not PERF.exists() or not LOG.exists():
+        return {}
+    log = {str(r.get("index", "")).strip(): r for r in csv.DictReader(open(LOG, encoding="utf-8"))}
+    scored = []
+    for r in csv.DictReader(open(PERF, encoding="utf-8-sig")):
+        try:
+            views = float(r.get("views") or 0)
+            if views <= 0:
+                continue
+            eng = (float(r.get("likes") or 0) + 2 * float(r.get("comments") or 0)
+                   + 3 * float(r.get("saves") or 0) + 4 * float(r.get("shares") or 0)) / max(views, 50)
+            score = 100 * eng * (0.7 + 0.3 * min(1.0, views / 5000))
+        except ValueError:
+            continue
+        row = log.get(str(r.get("index", "")).strip())
+        if row and row.get("angle"):
+            scored.append((score, row))
+    if len(scored) < 6:
+        return {"posts": len(scored)}
+    by = {}
+    for sc, row in scored:
+        by.setdefault(row["angle"], []).append(sc)
+    ranking = sorted(by, key=lambda a: -sum(by[a]) / len(by[a]))
+    hooks = [row["hook"] for sc, row in sorted(scored, key=lambda x: -x[0])[:3] if row.get("hook")]
+    return {"posts": len(scored), "ranking": ranking, "hooks": hooks}
+
+
 def plan_brief():
     rows = [r for r in csv.DictReader(open(ROOT / "calculators.csv", encoding="utf-8-sig")) if r.get("name")]
     if not LOG.exists():
@@ -87,11 +133,18 @@ def plan_brief():
     if lang not in LANGS:
         raise SystemExit(f"Unknown language '{lang}'. Use hindi, urdu or english.")
     angle = ANGLES[n % len(ANGLES)]
-    return {"n": n, "row": rows[n % len(rows)], "lang": lang, "angle": angle, "test": test}
+    learn = learn_from_results()
+    if learn.get("ranking"):                     # 60% of the time use one of your two best-performing angles
+        rnd = random.Random(n)
+        if rnd.random() < 0.6:
+            best = rnd.choice(learn["ranking"][:2])
+            angle = next((a for a in ANGLES if a[0] == best), angle)
+    return {"n": n, "row": rows[n % len(rows)], "lang": lang, "angle": angle, "test": test,
+            "top_hooks": learn.get("hooks", []), "learn": learn}
 
 
 # ================================================================ 2. WRITE + SELF-CHECK
-def write_script(brief, feedback):
+def write_script(brief, feedback, style=""):
     row, lang, (angle, angle_hint) = brief["row"], brief["lang"], brief["angle"]
     given_in = (row.get("example_inputs") or "").strip()
     given_out = (row.get("example_result") or "").strip()
@@ -101,6 +154,9 @@ def write_script(brief, feedback):
     else:
         example = ("Invent a simple, realistic example with 2-3 inputs and easy round numbers. "
                    "Calculate the result very carefully and double-check the arithmetic.")
+    style_line = f"Creative style for this version: {style}.\n" if style else ""
+    hooks_line = ("Hooks that performed best on this account so far (learn the pattern, do not copy): "
+                  + " | ".join(brief["top_hooks"]) + ".\n") if brief.get("top_hooks") else ""
     sit = SITUATIONS.get((row.get("category") or "").strip().lower(), "a person looking worried at their phone")
     en_field = ('\n "english_subtitles": ["5 short English lines, one per scene, translating the five narrations"],'
                 if lang != "english" and CFG.get("bilingual", True) else "")
@@ -111,7 +167,7 @@ Website: {CFG['site_name']}  ({CFG['site_url']})
 Calculator: {row['name']}  (category: {row.get('category', '')})
 What it does: {row.get('description', '')}
 Ad angle: {angle} - {angle_hint}.
-On screen in scene 1: {sit}. The hook must fit that picture.
+{style_line}{hooks_line}On screen in scene 1: {sit}. The hook must fit that picture.
 Tell ONE micro-story to ONE viewer, speaking to 'you':
 1 HOOK - a relatable moment of doubt or stress in that situation, ending on a curiosity gap.
 2 PURPOSE - the 'aha': what this calculator is for, in plain words, and what you can stop worrying about.
@@ -136,6 +192,11 @@ Return ONLY JSON in this shape:
  "caption": "engaging Instagram caption, ends with a question",{en_field}
  "hashtags": ["#..."]}}
 Use at most 4 inputs. 10-14 hashtags. The ad has 5 scenes: hook, purpose, demo, result, call to action."""
+    return gemini_json(prompt)
+
+
+def gemini_json(prompt):
+    """Asks Gemini (free tier) and returns parsed JSON. Tries several model names so renames do not break the run."""
     models = [m for m in [os.getenv("GEMINI_MODEL"), "gemini-3.5-flash", "gemini-3.5-flash-lite",
                           "gemini-flash-latest"] if m]
     last = None
@@ -231,6 +292,149 @@ def apply_example(d, row):
     d["inputs"] = [{"label": a.strip(), "value": b.strip()} for a, b in items][:4]
     d["result_label"], d["result_value"] = label, value
     return True
+
+
+# ================================================================ 2b. CREATIVE TEAM (several agents)
+# Writers (3 styles, in parallel) -> automatic checks -> Judge (a DIFFERENT free model if you add a key) -> Editor.
+STYLES = [
+    ("emotional story", "a warm, human micro-story that makes the viewer feel understood"),
+    ("curiosity question", "open with a sharp question or surprising 'wait, what?' that makes people need the answer"),
+    ("bold challenge", "a confident 'try it in 10 seconds' challenge, fast and punchy, without exaggerated claims"),
+]
+WEIGHTS = {"hook": 2.0, "clarity": 1.0, "emotion": 1.0, "cta": 1.5, "language": 1.5, "fit": 1.0}
+
+# Free OpenAI-compatible APIs that can act as the judge. Add one key as the CRITIC_API_KEY secret.
+CRITIC_PROVIDERS = {
+    "groq": {"base": "https://api.groq.com/openai/v1", "prefer": ["llama-3.3-70b", "gpt-oss-120b", "llama-4", "qwen", "llama"]},
+    "cerebras": {"base": "https://api.cerebras.ai/v1", "prefer": ["qwen-3-235b", "qwen-3-32b", "llama-4-scout", "gpt-oss"]},
+    "mistral": {"base": "https://api.mistral.ai/v1", "prefer": ["mistral-large", "mistral-medium", "mistral-small", "open-mistral"]},
+    "huggingface": {"base": "https://router.huggingface.co/v1", "prefer": ["Qwen2.5-72B", "Llama-3.3-70B", "Qwen3", "Llama"]},
+}
+
+
+def _loads_loose(text):
+    text = str(text)
+    a, b = text.find("{"), text.rfind("}")
+    return json.loads(text[a:b + 1])
+
+
+def _pick_model(base, headers, prefer):
+    """Asks the provider which models exist today and picks the best match, so model renames never break the run."""
+    r = requests.get(base + "/models", headers=headers, timeout=30)
+    r.raise_for_status()
+    ids = [m["id"] for m in r.json().get("data", []) if not re.search(r"whisper|guard|embed|tts|vision|moderat", m["id"], re.I)]
+    for want in prefer:
+        for i in ids:
+            if want.lower() in i.lower():
+                return i
+    return ids[0]
+
+
+def critic_json(prompt):
+    """Second opinion. Uses another provider's free model when CRITIC_API_KEY is set (independent judgement),
+    otherwise Gemini. Returns (json, who)."""
+    prov = (os.getenv("CRITIC_PROVIDER") or CFG.get("critic_provider") or "").strip().lower()
+    key = os.getenv("CRITIC_API_KEY")
+    if prov in CRITIC_PROVIDERS and key:
+        try:
+            cfg, headers = CRITIC_PROVIDERS[prov], {"Authorization": "Bearer " + key}
+            model = os.getenv("CRITIC_MODEL") or CFG.get("critic_model") or _pick_model(cfg["base"], headers, cfg["prefer"])
+            r = requests.post(cfg["base"] + "/chat/completions", headers=headers, timeout=90,
+                              json={"model": model, "temperature": 0.2, "messages": [{"role": "user", "content": prompt}]})
+            r.raise_for_status()
+            return _loads_loose(r.json()["choices"][0]["message"]["content"]), f"{prov}:{model}"
+        except Exception as e:
+            print(f"critic {prov} failed ({str(e)[:120]}); using Gemini instead")
+    return gemini_json(prompt), "gemini"
+
+
+def _summary(c):
+    keys = ["hook_text", "hook_narration", "purpose_text", "purpose_narration", "demo_narration",
+            "result_narration", "cta_narration", "caption"]
+    return {k: c.get(k) for k in keys}
+
+
+def judge(valid, brief):
+    lang = LANGS[brief["lang"]]["label"]
+    cands = [dict(id=i, **_summary(c)) for i, (_, c) in enumerate(valid)]
+    prompt = f"""You are a strict, independent ad judge for a short vertical video ad promoting a free online calculator ({brief['row']['name']}).
+Language of the ad: {lang}. Scene 1 shows: {SITUATIONS.get((brief['row'].get('category') or '').strip().lower(), 'a worried person')}.
+Score EVERY candidate from 1 to 10 on: hook (stops the scroll), clarity (one idea, simple words), emotion (feels human),
+cta (clear reason to visit the website), language (natural, native-sounding), fit (matches the picture and the calculator).
+Be critical: use the whole scale and do not give everyone the same score.
+Candidates:
+{json.dumps(cands, ensure_ascii=False)}
+Return ONLY JSON: {{"scores": [{{"hook": 0, "clarity": 0, "emotion": 0, "cta": 0, "language": 0, "fit": 0, "note": "short reason"}}]}}
+with exactly {len(cands)} entries, in the same order."""
+    data, who = critic_json(prompt)
+    sc = data["scores"]
+    if len(sc) != len(valid):
+        raise ValueError("judge returned the wrong number of scores")
+    totals = [sum(float(x.get(k, 5)) * w for k, w in WEIGHTS.items()) / sum(WEIGHTS.values()) for x in sc]
+    return totals, who, [x.get("note", "") for x in sc]
+
+
+def polish(best, brief):
+    """Editor agent: a native-language copy edit. Accepted only if every automatic check still passes."""
+    lang = LANGS[brief["lang"]]["label"]
+    prompt = f"""You are a native-speaker copy editor for ads in {lang}. Improve the script below: make the phrasing natural and punchy,
+fix awkward or translated-sounding sentences, keep the meaning, keep every number, keep the same JSON keys and structure,
+keep narration free of digits, and keep each line about the same length. Do not add claims.
+Script JSON:
+{json.dumps(best, ensure_ascii=False)}
+Return ONLY the improved JSON with the same keys."""
+    cand = gemini_json(prompt)
+    if qa_script(cand, brief):
+        return None
+    if nums(" ".join(str(i["value"]) for i in cand["inputs"])) != nums(" ".join(str(i["value"]) for i in best["inputs"])) \
+            or nums(cand["result_value"]) != nums(best["result_value"]):
+        return None
+    return cand
+
+
+def creative_team(brief):
+    """Returns (script, info). Raises if no writer produced a script that passes the automatic checks."""
+    n = max(1, min(int(CFG.get("variants", 3)), len(STYLES)))
+    styles = STYLES[:n]
+
+    def write(st):
+        try:
+            return write_script(brief, [], f"{st[0]} - {st[1]}")
+        except Exception as e:
+            print(f"writer '{st[0]}' failed: {str(e)[:120]}")
+            return None
+    with ThreadPoolExecutor(max_workers=n) as ex:
+        cands = list(ex.map(write, styles))
+    valid = []
+    for st, c in zip(styles, cands):
+        if c is None:
+            continue
+        problems = qa_script(c, brief)
+        print(f"  writer '{st[0]}': {'passed checks' if not problems else problems}")
+        if not problems:
+            valid.append((st, c))
+    if not valid:
+        raise RuntimeError("no writer produced a script that passed the checks")
+    info = {"writers": n, "passed_checks": len(valid)}
+    pick = 0
+    if len(valid) > 1:
+        try:
+            totals, who, notes = judge(valid, brief)
+            pick = max(range(len(valid)), key=lambda i: totals[i])
+            info.update(judge=who, scores={valid[i][0][0]: round(totals[i], 1) for i in range(len(valid))}, why=notes[pick])
+        except Exception as e:
+            print("judge failed, keeping the first valid script:", str(e)[:120])
+            info["judge"] = "failed"
+    info["winner"] = valid[pick][0][0]
+    best = valid[pick][1]
+    try:
+        better = polish(best, brief)
+        if better is not None:
+            best, info["edited"] = better, True
+    except Exception as e:
+        print("editor skipped:", str(e)[:120])
+    print("creative team:", json.dumps(info, ensure_ascii=False))
+    return best, info
 
 
 # ================================================================ 3. VOICE
@@ -946,51 +1150,90 @@ class SlowRender(Exception):
     pass
 
 
-def render_video(data, audio, out, scale):
-    """Draws every frame in Chromium (device scale factor = 4K) and pipes it into FFmpeg."""
+def _render_chunk(args):
+    """Worker: its own Chromium draws frames start..stop-1 and saves them as JPEG files."""
+    html, scale, fps, outdir, start, stop = args
     from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--font-render-hinting=none"])
+        page = browser.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=scale)
+        page.set_content(html, wait_until="load")
+        page.evaluate("document.fonts.ready.then(() => true)")
+        t0 = time.time()
+        for f in range(start, stop):
+            page.evaluate("t => window.render(t)", f / fps)
+            page.screenshot(path=f"{outdir}/{f:05d}.jpg", type="jpeg", quality=95)
+        secs = time.time() - t0
+        browser.close()
+    return stop - start, secs
+
+
+def _missing_ranges(fdir, frames):
+    out, start = [], None
+    for f in range(frames + 1):
+        miss = f < frames and not (Path(fdir) / f"{f:05d}.jpg").exists()
+        if miss and start is None:
+            start = f
+        if not miss and start is not None:
+            out.append((start, f))
+            start = None
+    return out
+
+
+def render_video(data, audio, out, scale):
+    """Every frame is drawn in Chromium. Frames are split between several browsers that run at the
+    same time (one per CPU core), then FFmpeg joins them with the audio."""
     fps = int(CFG.get("fps", 30))
     frames = int(data["total"] * fps)
     budget = float(CFG.get("max_render_minutes", 40))
+    cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 2)
+    workers = max(1, min(int(CFG.get("render_workers") or cpus), cpus, 4))
     html = HTML.replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
-    vf = ("scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p")
-    level = "5.1" if scale > 1 else "4.2"
-    ff = subprocess.Popen(
-        ["ffmpeg", "-y", "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(fps), "-i", "-",
-         "-i", str(audio), "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", "17" if scale > 1 else "18",
-         "-profile:v", "high", "-level", level, "-pix_fmt", "yuv420p",
+    fdir = WORK / "frames"
+    shutil.rmtree(fdir, ignore_errors=True)
+    fdir.mkdir(parents=True)
+    t_start = time.time()
+
+    # 1) a few frames in this process: warms up and measures the speed
+    cal = min(8, frames)
+    n, secs = _render_chunk((html, scale, fps, str(fdir), 0, cal))
+    per = secs / max(1, n)
+    proj = per * (frames - cal) / (workers * 0.8) / 60
+    print(f"{workers} parallel browsers | {per:.2f}s per frame each -> about {proj:.1f} min for {frames} frames", flush=True)
+    if scale > 1 and proj > budget:
+        raise SlowRender(f"projected {proj:.0f} min > {budget:.0f} min budget")
+
+    # 2) the rest, in parallel
+    rest = frames - cal
+    if rest > 0:
+        size = -(-rest // (workers * 2 if workers > 1 else 1))
+        jobs = [(html, scale, fps, str(fdir), a, min(frames, a + size)) for a in range(cal, frames, size)]
+        try:
+            if workers > 1:
+                with ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("spawn")) as ex:
+                    for done, (cnt, _) in enumerate(ex.map(_render_chunk, jobs), 1):
+                        print(f"chunk {done}/{len(jobs)} done ({(time.time() - t_start) / 60:.1f} min)", flush=True)
+            else:
+                for j in jobs:
+                    _render_chunk(j)
+        except Exception as e:
+            print("parallel render problem, finishing the missing frames one by one:", repr(e))
+        for a, b in _missing_ranges(fdir, frames):      # safety net: draw anything that is still missing
+            _render_chunk((html, scale, fps, str(fdir), a, b))
+    if _missing_ranges(fdir, frames):
+        raise RuntimeError("some frames could not be rendered")
+    print(f"frames ready in {(time.time() - t_start) / 60:.1f} min", flush=True)
+
+    # 3) join frames + audio (BT.709, H.264)
+    vf = "scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p"
+    run(["ffmpeg", "-y", "-framerate", str(fps), "-i", str(fdir / "%05d.jpg"), "-i", str(audio), "-vf", vf,
+         "-c:v", "libx264", "-preset", CFG.get("encode_preset", "faster"), "-crf", "17" if scale > 1 else "18",
+         "-profile:v", "high", "-level", "5.1" if scale > 1 else "4.2", "-pix_fmt", "yuv420p",
          "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
          "-r", str(fps), "-g", str(fps * 2), "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
-         "-shortest", "-movflags", "+faststart", str(out)],
-        stdin=subprocess.PIPE, stderr=open(WORK / "ffmpeg.log", "wb"))
-    t_start = time.time()
-    browser = None
-    try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(args=["--font-render-hinting=none"])
-            page = browser.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=scale)
-            page.set_content(html, wait_until="load")
-            page.evaluate("document.fonts.ready.then(() => true)")
-            for f in range(frames):
-                page.evaluate("t => window.render(t)", f / fps)
-                ff.stdin.write(page.screenshot(type="jpeg", quality=95))
-                if f == 20 and scale > 1:      # speed check: fall back to 1080p if 4K would take too long
-                    per = (time.time() - t_start) / 21
-                    print(f"4K speed: {per:.2f}s/frame -> about {per * frames / 60:.0f} min for {frames} frames", flush=True)
-                    if per * frames / 60 > budget:
-                        raise SlowRender(f"projected {per * frames / 60:.0f} min > {budget:.0f} min budget")
-                if f % 150 == 0:
-                    print(f"frame {f}/{frames}  ({(time.time() - t_start) / 60:.1f} min)", flush=True)
-            browser.close()
-    except BaseException:
-        ff.kill()
-        raise
-    ff.stdin.close()
-    if ff.wait() != 0:
-        print((WORK / "ffmpeg.log").read_text()[-2500:])
-        raise RuntimeError("ffmpeg failed")
-    print(f"render finished in {(time.time() - t_start) / 60:.1f} min")
-
+         "-shortest", "-movflags", "+faststart", str(out)])
+    shutil.rmtree(fdir, ignore_errors=True)
+    print(f"render + encode finished in {(time.time() - t_start) / 60:.1f} min")
 
 
 # ================================================================ 5. SOUND DESIGN + MASTERING
@@ -1120,8 +1363,11 @@ def deliver(brief, video, caption, report, preview):
     problems = report["script_issues"] + report["video_qa"]["issues"] + report["notes"]
     qa = "QA passed" if not problems else "REVIEW BEFORE POSTING:\n- " + "\n- ".join(problems)
     stats = (f"{report['video_qa']['resolution']} | {report['video_qa']['seconds']}s | "
-             f"voice: {report['voice']}")
-    requests.post(f"{base}/sendMessage", data={"chat_id": chat, "text": f"{caption}\n\n---\n{qa}\n{stats}"[:4000]},
+             f"voice: {report['voice']} | made in {sum(report['seconds_per_step'].values()) / 60:.1f} min")
+    tm = report.get("creative_team") or {}
+    team_line = (f"\nTeam picked '{tm['winner']}' (judge: {tm.get('judge', 'n/a')}, scores: {tm.get('scores', '-')})"
+                 if tm.get("winner") else "")
+    requests.post(f"{base}/sendMessage", data={"chat_id": chat, "text": f"{caption}\n\n---\n{qa}\n{stats}{team_line}"[:4000]},
                   timeout=60)
 
 
@@ -1134,20 +1380,28 @@ def main():
     WORK.mkdir(parents=True, exist_ok=True)
     notes = []
 
-    # ---- write + self-review (up to 3 attempts)
-    d, issues, feedback = None, [], []
-    for attempt in range(1, 4):
+    # ---- creative team first; the single-writer retry loop is the safety net
+    d, issues, feedback, team = None, [], [], {}
+    if CFG.get("creative_team", True):
         try:
-            cand = write_script(brief, feedback)
-            problems = qa_script(cand, brief)
+            d, team = creative_team(brief)
         except Exception as e:
-            cand, problems = None, [f"script error: {e}"]
-        print(f"script attempt {attempt}: {'approved' if not problems else problems}")
-        if cand is not None:
-            d, issues = cand, problems
-        if not problems:
-            break
-        feedback = problems
+            print("creative team did not produce a script, using the single-writer loop:", str(e)[:150])
+            notes.append("creative team skipped; single writer used")
+            d = None
+    if d is None:
+        for attempt in range(1, 4):
+            try:
+                cand = write_script(brief, feedback)
+                problems = qa_script(cand, brief)
+            except Exception as e:
+                cand, problems = None, [f"script error: {e}"]
+            print(f"script attempt {attempt}: {'approved' if not problems else problems}")
+            if cand is not None:
+                d, issues = cand, problems
+            if not problems:
+                break
+            feedback = problems
     if d is None or any(i.startswith("missing") or i.startswith("inputs must") for i in issues):
         raise RuntimeError(f"could not get a usable script: {issues}")
     if any("(numbers)" in i for i in issues) and apply_example(d, row):
@@ -1163,10 +1417,13 @@ def main():
             (d["demo_narration"], 1.4 + 1.3 * len(inputs) + 0.9),
             (d["result_narration"], 4.4),
             (d["cta_narration"], 5.4)]
-    timing, wavs, t0, voice_used = [], [], 0.0, ""
+    lap("script")
+    with ThreadPoolExecutor(max_workers=len(plan)) as ex:      # five voice clips at the same time
+        voices = list(ex.map(lambda it: synth_voice(it[1][0], lang, WORK / f"a{it[0]}.mp3"), enumerate(plan)))
+    voice_used = voices[-1]
+    timing, wavs, t0 = [], [], 0.0
     for i, (text, min_dur) in enumerate(plan):
         raw, vwav, wav = WORK / f"a{i}.mp3", WORK / f"v{i}.wav", WORK / f"a{i}.wav"
-        voice_used = synth_voice(text, lang, raw)
         run(["ffmpeg", "-y", "-i", str(raw), "-af", VOICE_FX, "-ar", "44100", "-ac", "2", str(vwav)])
         dur = max(duration(vwav) + 0.7, min_dur)
         run(["ffmpeg", "-y", "-i", str(vwav), "-af", f"apad=whole_dur={dur:.3f}", "-ar", "44100", "-ac", "2", str(wav)])
@@ -1177,6 +1434,7 @@ def main():
     voice_track = WORK / "audio.wav"
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(WORK / "list.txt"), "-c", "copy", str(voice_track)])
 
+    lap("voice")
     # ---- sound design + loudness mastering
     audio = voice_track
     try:
@@ -1184,6 +1442,7 @@ def main():
     except Exception as e:
         notes.append(f"sound design failed, voice only: {e}")
         print(notes[-1])
+    lap("sound")
 
     en = d.get("english_subtitles")
     data = {
@@ -1214,6 +1473,7 @@ def main():
         final = OUT / "ad_1080p.mp4"
         render_video(data, audio, final, 1)
     W, H = 1080 * scale, 1920 * scale
+    lap("render+encode")
 
     preview = final
     if scale > 1:
@@ -1227,7 +1487,9 @@ def main():
     caption = f"{d['caption']}\n\n🔗 {row.get('url') or CFG['site_url']}\n\n{' '.join(d['hashtags'])}"
     (OUT / "caption.txt").write_text(caption, encoding="utf-8")
     report = {"calculator": row["name"], "language": lang, "angle": brief["angle"][0], "voice": voice_used,
-              "quality": f"{W}x{H}", "script_issues": issues, "notes": notes, "video_qa": vqa}
+              "quality": f"{W}x{H}", "script_issues": issues, "notes": notes, "video_qa": vqa,
+              "seconds_per_step": TIMES,
+              "creative_team": team, "learning": {k: v for k, v in brief["learn"].items() if k != "hooks"}}
     (OUT / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
