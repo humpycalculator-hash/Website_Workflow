@@ -139,6 +139,9 @@ def plan_brief():
         if rnd.random() < 0.6:
             best = rnd.choice(learn["ranking"][:2])
             angle = next((a for a in ANGLES if a[0] == best), angle)
+    if len(rows) == 0:
+        raise RuntimeError("CRITICAL ERROR: No calculators found! Please make sure calculators.csv exists and has data.")
+        
     return {"n": n, "row": rows[n % len(rows)], "lang": lang, "angle": angle, "test": test,
             "top_hooks": learn.get("hooks", []), "learn": learn}
 
