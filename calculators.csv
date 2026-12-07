@@ -1,0 +1,6 @@
+name,url,emoji,description,example_inputs,example_result
+BMI Calculator,https://humpycalculator.com/,⚖️,Find out your Body Mass Index,Weight=70; Height=1.75,22.9
+EMI Calculator,https://humpycalculator.com/,🏦,Calculate your monthly loan payments,Principal=500000; Rate=8.5; Tenure=5,10,138
+Compound Interest,https://humpycalculator.com/,📈,See how your investments grow,Principal=10000; Rate=5; Time=5,16,453
+Percentage Calculator,https://humpycalculator.com/,🔢,Quickly find percentages of any number,Part=25; Whole=200,12.5%
+Unit Converter,https://humpycalculator.com/,📏,Convert units instantly,Value=5; From=km; To=miles,3.1069 miles
