@@ -44,6 +44,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          CRITIC_API_KEY: ${{ secrets.CRITIC_API_KEY }}
+          CRITIC_PROVIDER: ${{ secrets.CRITIC_PROVIDER }}
           FORCE_LANG: ${{ inputs.language }}
           FORCE_INDEX: ${{ inputs.index }}
           QUALITY: ${{ inputs.quality }}
