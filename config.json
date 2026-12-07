@@ -57,5 +57,11 @@
     "english": "+6%",
     "hindi": "+4%",
     "urdu": "+4%"
-  }
+  },
+  "render_workers": 0,
+  "encode_preset": "faster",
+  "creative_team": true,
+  "variants": 3,
+  "critic_provider": "",
+  "critic_model": ""
 }
