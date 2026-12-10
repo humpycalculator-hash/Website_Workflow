@@ -1,4 +1,4 @@
-    # Blue gradient background
+        # Blue gradient background
     for y in range(H):
         t = y / H
         c = (int(7+10*t), int(27+35*t), int(69+75*t))
