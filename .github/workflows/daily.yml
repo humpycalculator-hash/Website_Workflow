@@ -41,7 +41,9 @@ jobs:
       - name: Run the ad agent
         run: python main.py
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # --- THIS IS THE FIX: We changed it to GROQ_API_KEY ---
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           CRITIC_API_KEY: ${{ secrets.CRITIC_API_KEY }}
