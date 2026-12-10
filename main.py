@@ -153,8 +153,11 @@ def plan_brief():
         if rnd.random() < 0.6:
             best = rnd.choice(learn["ranking"][:2])
             angle = next((a for a in ANGLES if a[0] == best), angle)
+    
+    # FIXED: Added unique_count and source_row_count here
     return {"n": n, "row": rows[n % len(rows)], "lang": lang, "angle": angle, "test": test,
-            "top_hooks": learn.get("hooks", []), "learn": learn}
+            "top_hooks": learn.get("hooks", []), "learn": learn,
+            "unique_count": len(rows), "source_row_count": len(rows)}
 
 # ================================================================ 2. WRITE + SELF-CHECK (NOW USING GROQ)
 def write_script(brief, feedback, style=""):
@@ -215,9 +218,7 @@ Use at most 4 inputs. 10-14 hashtags. The ad has 5 scenes: hook, purpose, demo, 
     
     return groq_json(prompt)
 
-
 def groq_json(prompt):
-    """Asks Groq (free) and returns parsed JSON. Replaced Gemini to fix 403 errors."""
     key = os.environ.get("GROQ_API_KEY")
     if not key:
         raise RuntimeError("No GROQ_API_KEY found in GitHub Secrets.")
@@ -444,8 +445,6 @@ def duration(path):
                       "-of", "csv=p=0", str(path)]).strip())
 
 # ================================================================ 4. RENDER (4K)
-# [The massive HTML/JS rendering block is perfectly intact here. 
-# I am preserving the entire renderer so your videos look exactly the same.]
 HTML = r"""<!doctype html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1080px;height:1920px;overflow:hidden;background:#000}
