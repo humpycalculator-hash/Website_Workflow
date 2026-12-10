@@ -1,4 +1,68 @@
-        # Blue gradient background
+#!/usr/bin/env python3
+"""Standalone HumpyCalculator introduction video generator."""
+from pathlib import Path
+import asyncio, subprocess, sys, textwrap, re
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from playwright.async_api import async_playwright
+import edge_tts
+
+ROOT = Path(__file__).resolve().parent
+OUT = ROOT / "output"
+ASSETS = OUT / "assets"
+W, H = 1080, 1920
+URL = "https://www.humpycalculator.com"
+VOICE = "en-US-AriaNeural"
+
+SCRIPT = [
+    ("HumpyCalculator", "A smarter way to calculate, learn, and solve everyday problems."),
+    ("One place. Many answers.", "From quick calculations to useful tools, HumpyCalculator brings practical calculators together in one simple place."),
+    ("Mathematics", "Solve mathematical problems with tools designed to make calculations easier."),
+    ("Physics & Chemistry", "Explore science calculators that help you work through important values and formulas."),
+    ("Finance & Health", "Make everyday number work simpler, from finance calculations to health-related tools."),
+    ("Converters & more", "Convert units, compare values, and find the tool you need without the hassle."),
+    ("Compute Anything.", "HumpyCalculator. Compute Anything. Understand Everything. Visit HumpyCalculator dot com.")
+]
+
+def run(cmd):
+    subprocess.run(cmd, check=True)
+
+def font(size, bold=False):
+    candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+    ]
+    for p in candidates:
+        if Path(p).exists():
+            return ImageFont.truetype(p, size)
+    return ImageFont.load_default()
+
+async def capture_site():
+    ASSETS.mkdir(parents=True, exist_ok=True)
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        page = await browser.new_page(viewport={"width": 1440, "height": 1100}, device_scale_factor=1)
+        try:
+            await page.goto(URL, wait_until="domcontentloaded", timeout=60000)
+            await page.wait_for_timeout(5000)
+            await page.screenshot(path=str(ASSETS / "website.png"), full_page=True)
+            title = await page.title()
+            print(f"Captured {URL} ({title})")
+        except Exception as e:
+            await browser.close()
+            raise RuntimeError(f"Could not capture {URL}. Check that the site is public and reachable. Details: {e}")
+        await browser.close()
+
+def fit_image(img, size):
+    img = img.convert("RGB")
+    img.thumbnail(size, Image.Resampling.LANCZOS)
+    canvas = Image.new("RGB", size, "#eef5ff")
+    canvas.paste(img, ((size[0]-img.width)//2, (size[1]-img.height)//2))
+    return canvas
+
+def make_scene(index, title, subtitle, site_img):
+    im = Image.new("RGB", (W, H), "#071b45")
+    d = ImageDraw.Draw(im)
+    # Blue gradient background
     for y in range(H):
         t = y / H
         c = (int(7+10*t), int(27+35*t), int(69+75*t))
@@ -30,52 +94,3 @@
     d.rounded_rectangle((70, 980, 1010, 1760), radius=48, outline="#8cc8ff", width=5)
     d.text((72, 1810), "www.humpycalculator.com", font=font(34, True), fill="white")
     return im
-
-async def make_voice(text, path):
-    communicate = edge_tts.Communicate(text, VOICE, rate="+0%", volume="+0%")
-    await communicate.save(str(path))
-
-def main():
-    OUT.mkdir(exist_ok=True)
-    ASSETS.mkdir(exist_ok=True)
-    run(["ffmpeg", "-version"])
-    asyncio.run(capture_site())
-    site_img = Image.open(ASSETS / "website.png")
-    audio_parts = []
-    image_paths = []
-    for i, (title, narration) in enumerate(SCRIPT):
-        img_path = ASSETS / f"scene_{i:02d}.png"
-        make_scene(i, title, narration, site_img).save(img_path)
-        image_paths.append(img_path)
-        audio_path = ASSETS / f"voice_{i:02d}.mp3"
-        asyncio.run(make_voice(narration, audio_path))
-        audio_parts.append(audio_path)
-
-    # Join narration in order
-    concat_audio = ASSETS / "audio_list.txt"
-    concat_audio.write_text("".join(f"file '{p.as_posix()}'\n" for p in audio_parts), encoding="utf-8")
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_audio), "-c:a", "libmp3lame", "-q:a", "3", str(ASSETS / "voiceover.mp3")])
-
-    # Build a gentle animated slideshow. Each still receives a subtle zoom.
-    # Scene timing is allocated evenly; narration audio determines final duration.
-    clips = []
-    for i, img in enumerate(image_paths):
-        clip = ASSETS / f"clip_{i:02d}.mp4"
-        run([
-            "ffmpeg", "-y", "-loop", "1", "-i", str(img),
-            "-vf", "scale=1200:2134,zoompan=z='min(zoom+0.0005,1.035)':d=150:s=1080x1920:fps=30,format=yuv420p",
-            "-t", "5", "-r", "30", "-an", "-c:v", "libx264", "-preset", "veryfast", str(clip)
-        ])
-        clips.append(clip)
-    concat_video = ASSETS / "video_list.txt"
-    concat_video.write_text("".join(f"file '{p.as_posix()}'\n" for p in clips), encoding="utf-8")
-    silent = ASSETS / "silent.mp4"
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_video), "-c", "copy", str(silent)])
-    final = OUT / "humpycalculator_intro_1080x1920.mp4"
-    run(["ffmpeg", "-y", "-i", str(silent), "-i", str(ASSETS / "voiceover.mp3"),
-         "-vf", "scale=1080:1920", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
-         "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(final)])
-    print(f"SUCCESS: {final}")
-
-if __name__ == "__main__":
-    main()
