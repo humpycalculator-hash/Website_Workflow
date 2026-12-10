@@ -68,6 +68,40 @@ SITUATIONS = {   # what the viewer sees in scene 1, so the script and the pictur
     "conversion": "a traveler with a suitcase, confused by different units or currencies",
 }
 
+PERSONA_GENDER = {"boy": "m", "girl": "f", "hijab": "f", "shop": "m", "office": "m", "dupatta": "f", "gym": "m", "uncle": "m"}
+PERSONA_DESC = {
+    "boy": "a young man in a teal t-shirt", "girl": "a young woman with long dark hair", "hijab": "a young woman in a purple headscarf",
+    "shop": "a shopkeeper in a red cap with a moustache", "office": "an office worker with glasses and a red tie",
+    "dupatta": "a young woman with a bun and a yellow dupatta", "gym": "a fit young man with a white headband",
+    "uncle": "a grey-haired uncle with glasses and a beard",
+}
+SETTING_DESC = {
+    "couch": "sitting on a purple couch at home", "travel": "sitting on a couch next to a packed suitcase", "bench": "sitting on a gym bench",
+    "desk": "sitting at a wooden desk with papers and a laptop", "lab": "sitting at a science lab bench", "bank": "sitting behind a bank counter",
+    "shop": "sitting behind a shop counter with a SALE sign", "car": "sitting in a parked car behind the steering wheel",
+}
+# used only when calculators.csv has no story columns (older files): one default story look per category
+CATEGORY_LOOK = {
+    "finance": ("office", "desk", "calendar", "coin"), "math": ("girl", "desk", "blackboard", "pi"),
+    "physics": ("boy", "lab", "atom", "rocket"), "chemistry": ("hijab", "lab", "periodic", "flask"),
+    "health": ("gym", "bench", "heart", "heart"), "conversion": ("boy", "travel", "map", "globe"),
+}
+
+
+def story_look(row):
+    d = CATEGORY_LOOK.get((row.get("category") or "").strip().lower(), ("boy", "couch", "calendar", "coin"))
+    return {"persona": (row.get("persona") or d[0]).strip(), "setting": (row.get("setting") or d[1]).strip(),
+            "decor": (row.get("decor") or d[2]).strip(), "thought": (row.get("thought") or d[3]).strip()}
+
+
+def pick_voices(lang, persona):
+    """(character voice, narrator voice): the character speaks scene 1, the narrator the rest - opposite genders."""
+    v = CFG.get("voices", {}).get(lang) or LANGS[lang]["voices"]
+    v = [v] if isinstance(v, str) else list(v)
+    male, female = v[0], (v[1] if len(v) > 1 else v[0])
+    return (male, female) if PERSONA_GENDER.get(persona, "m") == "m" else (female, male)
+
+
 BANNED = re.compile(r"\b(best|number one|no\.? ?1|#1|guarantee\w*|100 ?%|miracle|cure[sd]?)\b", re.I)
 
 
@@ -139,9 +173,6 @@ def plan_brief():
         if rnd.random() < 0.6:
             best = rnd.choice(learn["ranking"][:2])
             angle = next((a for a in ANGLES if a[0] == best), angle)
-    if len(rows) == 0:
-        raise RuntimeError("CRITICAL ERROR: No calculators found! Please make sure calculators.csv exists and has data.")
-        
     return {"n": n, "row": rows[n % len(rows)], "lang": lang, "angle": angle, "test": test,
             "top_hooks": learn.get("hooks", []), "learn": learn}
 
@@ -160,7 +191,11 @@ def write_script(brief, feedback, style=""):
     style_line = f"Creative style for this version: {style}.\n" if style else ""
     hooks_line = ("Hooks that performed best on this account so far (learn the pattern, do not copy): "
                   + " | ".join(brief["top_hooks"]) + ".\n") if brief.get("top_hooks") else ""
-    sit = SITUATIONS.get((row.get("category") or "").strip().lower(), "a person looking worried at their phone")
+    look = story_look(row)
+    seed = (row.get("story") or "").strip() or SITUATIONS.get((row.get("category") or "").strip().lower(), "a person looking worried at their phone")
+    fmt = (row.get("format") or "relatable moment").strip()
+    sit = f"{PERSONA_DESC.get(look['persona'], 'a person')} {SETTING_DESC.get(look['setting'], 'looking worried')}"
+    sit_old = SITUATIONS.get((row.get("category") or "").strip().lower(), "a person looking worried at their phone")
     en_field = ('\n "english_subtitles": ["5 short English lines, one per scene, translating the five narrations"],'
                 if lang != "english" and CFG.get("bilingual", True) else "")
     fix = ("\nYour previous attempt was rejected. Fix ALL of these problems:\n- " + "\n- ".join(feedback)
@@ -170,9 +205,12 @@ Website: {CFG['site_name']}  ({CFG['site_url']})
 Calculator: {row['name']}  (category: {row.get('category', '')})
 What it does: {row.get('description', '')}
 Ad angle: {angle} - {angle_hint}.
-{style_line}{hooks_line}On screen in scene 1: {sit}. The hook must fit that picture.
-Tell ONE micro-story to ONE viewer, speaking to 'you':
-1 HOOK - a relatable moment of doubt or stress in that situation, ending on a curiosity gap.
+{style_line}{hooks_line}Story seed - tell THIS specific story, not a generic one: {seed}
+Story format: {fmt}.
+On screen in scene 1: {sit}. The hook must fit that picture.
+Scene 1 is spoken by the CHARACTER in first person (their inner thoughts, using 'I'); scenes 2 to 5 are spoken by a narrator. A short everyday character name is welcome if it feels natural.
+Tell ONE micro-story:
+1 HOOK - the character's own words: a relatable moment of doubt or stress in that situation, ending on a curiosity gap.
 2 PURPOSE - the 'aha': what this calculator is for, in plain words, and what you can stop worrying about.
 3 DEMO - how simple it is: type the numbers, tap once.
 4 RESULT - the payoff: certainty, the answer plus the steps, time saved.
@@ -361,7 +399,7 @@ def judge(valid, brief):
     lang = LANGS[brief["lang"]]["label"]
     cands = [dict(id=i, **_summary(c)) for i, (_, c) in enumerate(valid)]
     prompt = f"""You are a strict, independent ad judge for a short vertical video ad promoting a free online calculator ({brief['row']['name']}).
-Language of the ad: {lang}. Scene 1 shows: {SITUATIONS.get((brief['row'].get('category') or '').strip().lower(), 'a worried person')}.
+Language of the ad: {lang}. Story seed: {brief['row'].get('story') or 'a worried person'}.
 Score EVERY candidate from 1 to 10 on: hook (stops the scroll), clarity (one idea, simple words), emotion (feels human),
 cta (clear reason to visit the website), language (natural, native-sounding), fit (matches the picture and the calculator).
 Be critical: use the whole scale and do not give everyone the same score.
@@ -441,9 +479,9 @@ def creative_team(brief):
 
 
 # ================================================================ 3. VOICE
-def synth_voice(text, lang, path):
+def synth_voice(text, lang, path, voices=None):
     cfg = LANGS[lang]
-    voices = CFG.get("voices", {}).get(lang) or cfg["voices"]
+    voices = voices or CFG.get("voices", {}).get(lang) or cfg["voices"]
     voices = [voices] if isinstance(voices, str) else voices
     rate = CFG.get("voice_rate", {}).get(lang, cfg["rate"])
     try:
@@ -503,7 +541,8 @@ body{font-family:'Noto Sans','Noto Sans Devanagari','Noto Naskh Arabic','Noto Co
  background:repeating-conic-gradient(rgba(255,255,255,.24) 0deg 10deg,rgba(255,255,255,0) 10deg 20deg);
  -webkit-mask-image:radial-gradient(circle,#000 18%,transparent 62%);mask-image:radial-gradient(circle,#000 18%,transparent 62%)}
 .okc{width:150px;height:150px;border-radius:50%;background:#4ade80;color:#151a3a;font-size:100px;font-weight:800;display:flex;align-items:center;justify-content:center;border:8px solid #151a3a;box-shadow:0 10px 0 #151a3a}
-.rcard{padding:36px 56px;border-radius:56px;background:#fff;color:#151a3a;border:8px solid #151a3a;box-shadow:14px 14px 0 #151a3a;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:940px}
+.react{position:absolute;right:-34px;top:-80px;font-size:120px;line-height:1}
+.rcard{position:relative;padding:36px 56px;border-radius:56px;background:#fff;color:#151a3a;border:8px solid #151a3a;box-shadow:14px 14px 0 #151a3a;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:940px}
 .rl{font-size:54px;font-weight:800;opacity:.75}
 .num{font-size:200px;font-weight:800;color:#151a3a;direction:ltr;unicode-bidi:isolate;line-height:1.05;text-shadow:9px 9px 0 var(--acc)}
 .rn{font-size:44px;font-weight:700;opacity:.6}
@@ -592,22 +631,76 @@ function world(cat,pre,C){
   return s+'</svg>';
 }
 
-// ===== REAL-LIFE SCENES: a different situation per category, with lighting, shading and depth =====
-const SIT={finance:'desk',math:'desk',physics:'lab',chemistry:'lab',health:'bench',conversion:'travel'};
-function decor(cat,C){
-  const T=(x,y,sz,t,f)=>`<text x="${x}" y="${y}" font-size="${sz}" font-weight="800" text-anchor="middle" fill="${f}">${t}</text>`;
-  if(cat=='finance'){let g=`<rect width="260" height="300" rx="22" fill="#fff" ${SW}/><path d="M0 80V22Q0 0 22 0H238Q260 0 260 22V80Z" fill="#ff5d6c" ${SW}/>${T(130,58,44,'DUE','#fff')}`;
-    for(let r=0;r<4;r++)for(let c=0;c<5;c++)g+=`<rect x="${20+c*44}" y="${100+r*48}" width="36" height="36" rx="6" fill="#eef2ff"/>`;
-    return g+`<circle cx="${20+2*44+18}" cy="${100+2*48+18}" r="26" fill="none" stroke="#ff4d6d" stroke-width="7"/>`+T(130,300-6,0.1,'','#000')}
-  if(cat=='math')return `<rect width="260" height="300" rx="14" fill="#1f5d4a" stroke="#8a5a2b" stroke-width="14"/>${T(130,110,64,'π r²','#fff')}${T(130,185,46,'x + 5 = 20','#e8f5e9')}${T(130,255,50,'√144 = 12','#fff3b0')}`;
-  if(cat=='physics')return `<rect width="260" height="300" rx="22" fill="#1b2a6b" ${SW}/><g transform="translate(130 150)"><g fill="none" stroke="#fff" stroke-width="6"><ellipse rx="96" ry="34"/><ellipse rx="96" ry="34" transform="rotate(60)"/><ellipse rx="96" ry="34" transform="rotate(120)"/></g><circle r="18" fill="#ffd166" stroke="${INK}" stroke-width="5"/></g>`+[[30,30],[220,40],[40,265],[225,250]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="#fff"/>`).join('');
-  if(cat=='chemistry'){const cols=['#ff6b6b','#ffd166','#4ade80','#60a5fa','#c084fc','#ff9f43'];let g=`<rect width="260" height="300" rx="22" fill="#fff" ${SW}/>${T(130,48,34,'PERIODIC','#151a3a')}`;
-    for(let r=0;r<4;r++)for(let c=0;c<5;c++)g+=`<rect x="${22+c*44}" y="${70+r*54}" width="38" height="46" rx="6" fill="${cols[(r*5+c*2)%6]}" stroke="${INK}" stroke-width="3"/>`;return g}
-  if(cat=='health')return `<rect width="260" height="300" rx="22" fill="#fff" ${SW}/><g transform="translate(130 120) scale(.9)"><path d="M0 62C-112 -12 -72 -92 0 -36C72 -92 112 -12 0 62Z" fill="#ff4d6d" ${SW}/></g><path d="M20 225H80L100 190L130 255L155 215H240" fill="none" stroke="#22c55e" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
-  return `<rect width="260" height="300" rx="22" fill="#7dd3fc" ${SW}/><path d="M30 80Q70 40 120 70Q150 90 110 130Q70 150 50 120Z" fill="#4ade80" stroke="${INK}" stroke-width="4"/><path d="M140 160Q200 120 235 170Q230 235 175 255Q145 215 140 160Z" fill="#4ade80" stroke="${INK}" stroke-width="4"/><path d="M60 215Q95 200 105 240Q85 265 60 245Z" fill="#4ade80" stroke="${INK}" stroke-width="4"/><g transform="translate(180 105)"><path d="M0 40C-30 0 -30 -30 0 -30C30 -30 30 0 0 40Z" fill="#ff4d6d" stroke="${INK}" stroke-width="5"/><circle cy="-8" r="9" fill="#fff"/></g>`}
+// ===== STORY SCENES: every calculator gets its own character, place, wall poster and thought-bubble item =====
+const PERSONAS={
+ boy:{skin:'#f6c8a0',hair:'#2d1b14',style:'short',shirt:null},
+ girl:{skin:'#f0c09a',hair:'#2a1810',style:'long',shirt:'#ff8fab',clip:'#ffd166'},
+ hijab:{skin:'#e8b88f',hair:'#2a1810',style:'hijab',shirt:'#34d399',scarf:'#7c3aed'},
+ shop:{skin:'#d9a273',hair:'#1c1410',style:'cap',shirt:'#ffd166',cap:'#ef4444',mustache:true},
+ office:{skin:'#f1c29a',hair:'#222',style:'short',shirt:'#e5e7eb',tie:'#ef4444',glasses:true},
+ dupatta:{skin:'#e0aa7b',hair:'#1f140e',style:'bun',shirt:'#fb7185',dupatta:'#fde68a'},
+ gym:{skin:'#c98d5f',hair:'#111',style:'short',shirt:'#ef4444',band:'#fff'},
+ uncle:{skin:'#e2b48c',hair:'#9ca3af',style:'short',shirt:'#60a5fa',glasses:true,beard:true}};
 
-function furn(sit,cat,C){
-  const couch=C.acc2,dk=mix(couch,0.28,'k'),lt=mix(couch,0.2,'w'),wood='#c58b4e',woodD='#9a6a35',P=PROPS(C)[cat]||PROPS(C).math;
+function ICONS(C){const P=PROPS(C);const S=SW,S5=SW5;return {
+ coin:P.finance[0],house:P.finance[1],bars:P.finance[2],percent:P.finance[3],heart:P.health[0],dumbbell:P.health[1],apple:P.health[2],drop:P.health[3],pulse:P.health[4],
+ rocket:P.physics[0],atom:P.physics[1],planet:P.physics[2],bolt:P.physics[3],omega:P.physics[4],flask:P.chemistry[0],tube:P.chemistry[1],molecule:P.chemistry[2],bubbles:P.chemistry[3],ph:P.chemistry[4],
+ pi:P.math[0],sigma:P.math[1],triangle:P.math[2],sqrt:P.math[3],div:P.math[4],globe:P.conversion[0],arrows:P.conversion[1],thermo:P.conversion[2],ruler:P.conversion[3],eq:P.conversion[4],
+ tag:`<path d="M-70 -60H30L80 0L30 60H-70Q-90 60 -90 40V-40Q-90 -60 -70 -60Z" fill="#fff3c4" ${S}/><circle cx="-60" cy="0" r="12" fill="#fff" ${S}/>`,
+ car:`<rect x="-85" y="-10" width="170" height="55" rx="24" fill="${C.acc}" ${S}/><rect x="-45" y="-58" width="95" height="52" rx="20" fill="#fff" ${S}/><circle cx="-48" cy="46" r="24" fill="${INK}"/><circle cx="48" cy="46" r="24" fill="${INK}"/>`,
+ scale:`<rect x="-85" y="-45" width="170" height="90" rx="26" fill="#e5e7eb" ${S}/><rect x="-35" y="-28" width="70" height="30" rx="8" fill="#9be7ff" ${S5}/><path d="M-20 24H20" stroke="${INK}" stroke-width="6"/>`,
+ cap:`<path d="M0 -50L95 -10L0 30L-95 -10Z" fill="#1f2a5a" ${S}/><path d="M-50 12V52Q0 78 50 52V12" fill="#1f2a5a" ${S}/><path d="M88 -8V50" stroke="#ffd166" stroke-width="8"/>`,
+ bulb:`<circle cy="-20" r="55" fill="#ffe066" ${S}/><rect x="-26" y="30" width="52" height="38" rx="8" fill="#9ca3af" ${S}/>`,
+ clock:`<circle r="70" fill="#fff" ${S}/><path d="M0 -44V0L32 20" stroke="${INK}" stroke-width="9" fill="none" stroke-linecap="round"/>`,
+ wave:`<circle r="72" fill="#fff" ${S}/><path d="M-52 0Q-36 -40 -18 0T18 0T52 0" stroke="${C.acc2}" stroke-width="10" fill="none" stroke-linecap="round"/>`,
+ cube:`<path d="M0 -70L70 -35V35L0 70L-70 35V-35Z" fill="#fbbf24" ${S}/><path d="M0 -70V0M0 0L70 -35M0 0L-70 -35" stroke="${INK}" stroke-width="6" fill="none"/>`,
+ ball:`<circle r="62" fill="#ff5d8f" ${S}/><path d="M-62 0H62M0 -62V62" stroke="${INK}" stroke-width="5" opacity=".4"/>`,
+ crate:`<rect x="-62" y="-62" width="124" height="124" fill="#ffd166" ${S}/><path d="M-62 -62L62 62M62 -62L-62 62" stroke="${INK}" stroke-width="6"/>`,
+ tire:`<circle r="70" fill="${INK}"/><circle r="34" fill="#9ca3af" stroke="#fff" stroke-width="6"/>`,
+ disk:`<rect x="-62" y="-70" width="124" height="140" rx="14" fill="#374151" ${S}/><rect x="-40" y="-70" width="80" height="50" fill="#e5e7eb" ${S5}/><circle cy="30" r="16" fill="#9ca3af"/>`,
+ balloon:`<path d="M0 -75C50 -75 66 -20 40 20C25 40 10 48 0 52C-10 48 -25 40 -40 20C-66 -20 -50 -75 0 -75Z" fill="#ff5d8f" ${S}/><path d="M0 52L-8 72H8Z" fill="#ff5d8f" ${S5}/>`,
+ field:`<path d="M-80 30L-30 -50L70 -40L85 40Z" fill="#4ade80" ${S}/><path d="M-30 -50L-10 40M70 -40L25 40" stroke="${INK}" stroke-width="5" opacity=".4"/>`,
+ egg:`<path d="M0 -70C40 -70 60 -10 55 25C50 55 25 70 0 70C-25 70 -50 55 -55 25C-60 -10 -40 -70 0 -70Z" fill="#fff3b0" ${S}/>`}}
+
+function decor(name,C){
+  const T=(x,y,sz,t,f)=>`<text x="${x}" y="${y}" font-size="${sz}" font-weight="800" text-anchor="middle" fill="${f}">${t}</text>`;
+  const bg=(f,r)=>`<rect width="260" height="300" rx="${r||22}" fill="${f}" ${SW}/>`;
+  switch(name){
+  case 'calendar':{let g=bg('#fff')+`<path d="M0 80V22Q0 0 22 0H238Q260 0 260 22V80Z" fill="#ff5d6c" ${SW}/>`+T(130,58,44,'DUE','#fff');
+    for(let r=0;r<4;r++)for(let c=0;c<5;c++)g+=`<rect x="${20+c*44}" y="${100+r*48}" width="36" height="36" rx="6" fill="#eef2ff"/>`;
+    return g+`<circle cx="${20+2*44+18}" cy="${100+2*48+18}" r="26" fill="none" stroke="#ff4d6d" stroke-width="7"/>`}
+  case 'blackboard':return `<rect width="260" height="300" rx="14" fill="#1f5d4a" stroke="#8a5a2b" stroke-width="14"/>${T(130,110,64,'π r²','#fff')}${T(130,185,46,'x + 5 = 20','#e8f5e9')}${T(130,255,50,'√144 = 12','#fff3b0')}`;
+  case 'atom':return bg('#1b2a6b')+`<g transform="translate(130 150)"><g fill="none" stroke="#fff" stroke-width="6"><ellipse rx="96" ry="34"/><ellipse rx="96" ry="34" transform="rotate(60)"/><ellipse rx="96" ry="34" transform="rotate(120)"/></g><circle r="18" fill="#ffd166" stroke="${INK}" stroke-width="5"/></g>`;
+  case 'periodic':{const cols=['#ff6b6b','#ffd166','#4ade80','#60a5fa','#c084fc','#ff9f43'];let g=bg('#fff')+T(130,48,34,'PERIODIC','#151a3a');
+    for(let r=0;r<4;r++)for(let c=0;c<5;c++)g+=`<rect x="${22+c*44}" y="${70+r*54}" width="38" height="46" rx="6" fill="${cols[(r*5+c*2)%6]}" stroke="${INK}" stroke-width="3"/>`;return g}
+  case 'heart':return bg('#fff')+`<g transform="translate(130 120) scale(.9)"><path d="M0 62C-112 -12 -72 -92 0 -36C72 -92 112 -12 0 62Z" fill="#ff4d6d" ${SW}/></g><path d="M20 225H80L100 190L130 255L155 215H240" fill="none" stroke="#22c55e" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
+  case 'map':return bg('#7dd3fc')+`<path d="M30 80Q70 40 120 70Q150 90 110 130Q70 150 50 120Z" fill="#4ade80" stroke="${INK}" stroke-width="4"/><path d="M140 160Q200 120 235 170Q230 235 175 255Q145 215 140 160Z" fill="#4ade80" stroke="${INK}" stroke-width="4"/><path d="M60 215Q95 200 105 240Q85 265 60 245Z" fill="#4ade80" stroke="${INK}" stroke-width="4"/><g transform="translate(180 105)"><path d="M0 40C-30 0 -30 -30 0 -30C30 -30 30 0 0 40Z" fill="#ff4d6d" stroke="${INK}" stroke-width="5"/><circle cy="-8" r="9" fill="#fff"/></g>`;
+  case 'sale':return bg('#ef4444')+T(130,125,84,'SALE','#fff')+`<circle cx="130" cy="214" r="58" fill="#ffd166" ${SW}/>`+T(130,236,70,'%',INK);
+  case 'bank':return bg('#1d4ed8')+`<path d="M30 110L130 50L230 110Z" fill="#fff" ${SW}/>`+[0,1,2,3].map(i=>`<rect x="${48+i*46}" y="120" width="26" height="80" fill="#fff" stroke="${INK}" stroke-width="4"/>`).join('')+`<rect x="30" y="205" width="200" height="22" fill="#fff" ${SW5}/>`+T(130,274,44,'BANK','#fff');
+  case 'chart':return bg('#fff')+[0,1,2,3,4].map(i=>`<rect x="${26+i*44}" y="${230-i*38}" width="32" height="${i*38+20}" rx="6" fill="${[C.acc2,C.acc,'#ffd166','#ff5d8f','#4ade80'][i]}" stroke="${INK}" stroke-width="4"/>`).join('')+`<path d="M24 110L100 78L150 96L230 36" fill="none" stroke="#22c55e" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
+  case 'road':return bg('#e5e7eb')+`<circle cx="130" cy="130" r="86" fill="#fff" stroke="#ef4444" stroke-width="18"/>`+T(130,158,84,'80',INK)+T(130,272,34,'km/h',INK);
+  case 'weights':return bg('#fff')+`<g transform="translate(130 130)"><rect x="-90" y="-12" width="180" height="24" fill="#cbd5e1" ${SW}/><rect x="-116" y="-52" width="40" height="104" rx="12" fill="#374151" ${SW}/><rect x="76" y="-52" width="40" height="104" rx="12" fill="#374151" ${SW}/></g>`+T(130,270,56,'FIT','#ef4444');
+  case 'tape':return bg('#ffd166')+Array.from({length:12},(_,i)=>`<path d="M${20+i*20} 150V${i%2?190:210}" stroke="${INK}" stroke-width="5"/>`).join('')+`<path d="M12 150H248" stroke="${INK}" stroke-width="7"/>`+T(130,100,56,'cm',INK)+T(130,262,40,'0  10  20',INK);
+  case 'thermo':return bg('#fff')+`<rect x="106" y="40" width="48" height="170" rx="24" fill="#fff" ${SW}/><circle cx="130" cy="232" r="38" fill="#ff4d6d" ${SW}/><rect x="120" y="100" width="20" height="110" fill="#ff4d6d"/>`+T(52,110,40,'40',INK)+T(52,190,40,'20',INK)+T(208,110,40,'°C',INK);
+  case 'degree':return `<rect width="260" height="300" rx="14" fill="#fff3d6" stroke="#b45309" stroke-width="10"/>`+T(130,70,34,'DEGREE','#92400e')+`<g transform="translate(130 160) scale(.9)">${ICONS(C).cap}</g><circle cx="130" cy="250" r="26" fill="#ef4444" ${SW5}/>`;
+  case 'pie':return bg('#fff')+`<circle cx="130" cy="150" r="96" fill="#e8ebff" ${SW}/><path d="M130 150L130 54A96 96 0 0 1 226 150Z" fill="${C.acc2}" ${SW}/><path d="M130 150L226 150A96 96 0 0 1 160 241Z" fill="#ffd166" ${SW}/>`;
+  case 'bolt':return bg('#111827')+`<path d="M150 30L70 160H125L105 270L195 125H140Z" fill="#ffd166" ${SW}/>`;
+  case 'wave':return bg('#fff')+`<path d="M14 150Q45 60 76 150T138 150T200 150T246 150" fill="none" stroke="${C.acc2}" stroke-width="12" stroke-linecap="round"/><path d="M14 150H246" stroke="${INK}" stroke-width="4" opacity=".3"/>`+T(130,260,44,'f = 1/T',INK);
+  case 'planet':return bg('#1b2a6b')+`<circle cx="130" cy="150" r="64" fill="#ff9f43" ${SW}/><ellipse cx="130" cy="150" rx="110" ry="26" transform="rotate(-18 130 150)" fill="none" ${SW}/>`+[[40,40],[220,50],[50,260],[216,250]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="#fff"/>`).join('');
+  case 'bill':return bg('#fff')+T(130,52,36,'BILL','#ef4444')+[0,1,2,3].map(i=>`<path d="M30 ${90+i*36}H230" stroke="${INK}" stroke-width="5" opacity=".5"/>`).join('')+`<circle cx="190" cy="236" r="40" fill="#ef4444" ${SW5}/>`+T(190,252,40,'Rs','#fff');
+  case 'clock':return `<rect width="260" height="300" rx="22" fill="none"/><circle cx="130" cy="150" r="118" fill="#fff" ${SW}/><path d="M130 150V70M130 150L190 180" stroke="${INK}" stroke-width="12" stroke-linecap="round"/>`+[0,1,2,3].map(i=>`<circle cx="${130+96*Math.sin(i*1.5708)}" cy="${150-96*Math.cos(i*1.5708)}" r="7" fill="${INK}"/>`).join('');
+  default:return decor('calendar',C)}}
+
+function counter(top,body,items,sign){
+  return `<ellipse cx="540" cy="1432" rx="480" ry="38" fill="#000" opacity=".25"/>
+<rect x="130" y="1219" width="820" height="200" rx="14" fill="${body}" ${SW}/>
+<rect x="160" y="1245" width="360" height="150" rx="8" fill="${top}" ${SW5}/><rect x="560" y="1245" width="360" height="150" rx="8" fill="${top}" ${SW5}/>
+<rect x="320" y="1262" width="40" height="12" rx="6" fill="${INK}"/><rect x="720" y="1262" width="40" height="12" rx="6" fill="${INK}"/>
+<rect x="110" y="1185" width="860" height="42" rx="12" fill="${top}" ${SW}/><rect x="126" y="1191" width="828" height="9" rx="4" fill="#fff" opacity=".4"/>${items}${sign||''}`}
+
+function furn(sit,I,C){
+  const couch=C.acc2,dk=mix(couch,0.28,'k'),lt=mix(couch,0.2,'w'),wood='#c58b4e',woodD='#9a6a35';
+  const chair=`<rect x="395" y="905" width="290" height="300" rx="64" fill="${dk}" ${SW}/>`;
   if(sit=='couch'||sit=='travel'){
     let b=`<rect x="200" y="880" width="680" height="330" rx="90" fill="${couch}" ${SW}/>
 <rect x="130" y="1010" width="170" height="300" rx="60" fill="${dk}" ${SW}/><rect x="780" y="1010" width="170" height="300" rx="60" fill="${dk}" ${SW}/>
@@ -615,71 +708,80 @@ function furn(sit,cat,C){
 <rect x="165" y="1306" width="28" height="42" fill="${INK}"/><rect x="887" y="1306" width="28" height="42" fill="${INK}"/>`;
     if(sit=='travel')b+=`<g transform="translate(1000 1318)"><rect x="-62" y="-118" width="124" height="176" rx="18" fill="#ff9f43" ${SW}/><path d="M-26 -118V-146H26V-118" fill="none" ${SW}/><path d="M-62 -60H62M-62 -14H62" stroke="${INK}" stroke-width="6"/><circle cx="-36" cy="64" r="11" fill="${INK}"/><circle cx="36" cy="64" r="11" fill="${INK}"/></g>`;
     return {back:b,front:'',legs:true}}
-  if(sit=='bench'){
-    return {back:`<rect x="290" y="1208" width="500" height="54" rx="24" fill="${couch}" ${SW}/><rect x="310" y="1214" width="460" height="12" rx="6" fill="#fff" opacity=".25"/><rect x="330" y="1262" width="30" height="118" fill="${INK}"/><rect x="720" y="1262" width="30" height="118" fill="${INK}"/>
+  if(sit=='bench')return {back:`<rect x="290" y="1208" width="500" height="54" rx="24" fill="${couch}" ${SW}/><rect x="310" y="1214" width="460" height="12" rx="6" fill="#fff" opacity=".25"/><rect x="330" y="1262" width="30" height="118" fill="${INK}"/><rect x="720" y="1262" width="30" height="118" fill="${INK}"/>
 <g transform="translate(860 1368)"><rect x="-80" y="-14" width="160" height="22" rx="8" fill="#cbd5e1" ${SW}/><rect x="-104" y="-44" width="36" height="82" rx="10" fill="#374151" ${SW}/><rect x="68" y="-44" width="36" height="82" rx="10" fill="#374151" ${SW}/></g>
-<g transform="translate(190 1372)"><rect x="-90" y="-26" width="180" height="36" rx="12" fill="#e5e7eb" ${SW}/><rect x="-44" y="-18" width="88" height="16" rx="5" fill="#9be7ff"/></g>`,front:'',legs:true}}
-  const lab=sit=='lab',top=lab?'#e5e9f2':wood,body=lab?'#cfd6e6':woodD;
-  const back=`<rect x="395" y="905" width="290" height="300" rx="64" fill="${dk}" ${SW}/>`;
-  let f=`<ellipse cx="540" cy="1432" rx="480" ry="38" fill="#000" opacity=".25"/>
-<rect x="130" y="1219" width="820" height="200" rx="14" fill="${body}" ${SW}/>
-<rect x="160" y="1245" width="360" height="150" rx="8" fill="${top}" ${SW5}/><rect x="560" y="1245" width="360" height="150" rx="8" fill="${top}" ${SW5}/>
-<rect x="320" y="1262" width="40" height="12" rx="6" fill="${INK}"/><rect x="720" y="1262" width="40" height="12" rx="6" fill="${INK}"/>
-<rect x="110" y="1185" width="860" height="42" rx="12" fill="${top}" ${SW}/><rect x="126" y="1191" width="828" height="9" rx="4" fill="#fff" opacity=".4"/>`;
-  if(lab){f+=`<g transform="translate(225 1138) scale(.62)">${P[0]}</g><g transform="translate(335 1138) scale(.62)">${P[1]}</g><g transform="translate(800 1140) scale(.6)">${P[2]}</g>`}
-  else{f+=`<g transform="translate(185 1183) rotate(-4)"><rect x="-76" y="-18" width="152" height="18" fill="#fff" ${SW5}/><rect x="-70" y="-34" width="140" height="18" fill="#fff3c4" ${SW5}/><rect x="-64" y="-50" width="128" height="18" fill="#fff" ${SW5}/></g>
-<g transform="translate(318 1138) scale(.6)">${P[1]}</g>
-<rect x="745" y="1168" width="200" height="16" rx="8" fill="#9ca3af" ${SW5}/><rect x="765" y="1048" width="160" height="124" rx="10" fill="#1b2340" ${SW5}/><rect x="775" y="1058" width="140" height="104" rx="6" fill="#9be7ff"/><rect x="792" y="1118" width="22" height="34" fill="${C.acc2}"/><rect x="824" y="1096" width="22" height="56" fill="${C.acc}"/><rect x="856" y="1074" width="22" height="78" fill="#4ade80"/>`}
-  return {back,front:f,legs:false}}
+<g transform="translate(190 1372)"><rect x="-90" y="-26" width="180" height="36" rx="12" fill="#e5e7eb" ${SW}/><rect x="-44" y="-18" width="88" height="16" rx="5" fill="#9be7ff"/></g>`,front:'',legs:true};
+  if(sit=='car'){
+    return {back:chair+`<rect x="470" y="820" width="140" height="120" rx="44" fill="${dk}" ${SW}/>`,legs:false,
+     front:`<path d="M0 1262Q540 1180 1080 1262V1920H0Z" fill="#1f2937" ${SW}/><path d="M60 1272Q540 1200 1020 1272" fill="none" stroke="#4b5563" stroke-width="10"/>
+<g transform="translate(540 1332)"><ellipse rx="210" ry="74" fill="none" stroke="${INK}" stroke-width="40"/><ellipse rx="210" ry="74" fill="none" stroke="#4b5563" stroke-width="26"/><circle r="42" fill="#4b5563" ${SW5}/><path d="M-42 0H-190M42 0H190M0 42V70" stroke="#4b5563" stroke-width="18"/></g>`}}
+  if(sit=='shop')return {back:chair+`<g>`+[880,1050].map(y=>`<rect x="690" y="${y}" width="330" height="16" fill="${woodD}" ${SW5}/>`).join('')+[[710,'#ff5d8f'],[780,'#4ade80'],[850,'#60a5fa'],[920,'#ffd166']].map(b=>`<rect x="${b[0]}" y="800" width="58" height="80" rx="8" fill="${b[1]}" ${SW5}/><rect x="${b[0]+4}" y="970" width="58" height="80" rx="8" fill="${b[1]}" ${SW5}/>`).join('')+`</g>`,legs:false,
+    front:counter(woodD,wood,`<g transform="translate(830 1128)"><rect x="-80" y="-24" width="160" height="50" rx="8" fill="#9ca3af" ${SW5}/><rect x="-60" y="-100" width="120" height="76" rx="10" fill="#1b2340" ${SW5}/><rect x="-50" y="-90" width="100" height="56" rx="6" fill="#9be7ff"/></g><g transform="translate(205 1170)"><rect x="-70" y="-26" width="140" height="26" fill="#fff" ${SW5}/><rect x="-62" y="-52" width="124" height="26" fill="#fff3c4" ${SW5}/></g><g transform="translate(330 1138) scale(.55)">${I.tag}</g>`,`<g transform="translate(540 1320) scale(.9)"><rect x="-130" y="-46" width="260" height="92" rx="18" fill="#ef4444" ${SW}/><text y="22" font-size="64" font-weight="800" text-anchor="middle" fill="#fff">SALE</text></g>`)};
+  if(sit=='bank')return {back:chair,legs:false,
+    front:counter('#cbd5e1','#1e3a8a',`<g transform="translate(220 1183) rotate(-4)"><rect x="-76" y="-18" width="152" height="18" fill="#fff" ${SW5}/><rect x="-70" y="-34" width="140" height="18" fill="#fff" ${SW5}/><rect x="-26" y="-30" width="52" height="12" fill="#ef4444"/></g><g transform="translate(360 1138) scale(.55)">${I.coin}</g><g transform="translate(780 1176)"><rect x="-70" y="-14" width="140" height="14" rx="6" fill="#ffd166" ${SW5}/><text y="-20" font-size="30" font-weight="800" text-anchor="middle" fill="${INK}">TELLER</text></g>`,
+    `<rect x="100" y="830" width="880" height="360" fill="#bfe9ff" opacity=".12"/><path d="M100 1190V830H980V1190" fill="none" stroke="${INK}" stroke-width="10"/><path d="M180 1190L330 830M240 1190L360 830" stroke="#fff" stroke-width="14" opacity=".18"/>`)};
+  const lab=sit=='lab';const top=lab?'#e5e9f2':wood,body=lab?'#cfd6e6':woodD;
+  const items=lab?`<g transform="translate(225 1138) scale(.62)">${I[IC_A]}</g><g transform="translate(335 1138) scale(.62)">${I[IC_B]}</g><g transform="translate(800 1140) scale(.6)">${I.flask}</g>`
+   :`<g transform="translate(185 1183) rotate(-4)"><rect x="-76" y="-18" width="152" height="18" fill="#fff" ${SW5}/><rect x="-70" y="-34" width="140" height="18" fill="#fff3c4" ${SW5}/><rect x="-64" y="-50" width="128" height="18" fill="#fff" ${SW5}/></g><g transform="translate(318 1138) scale(.6)">${I[IC_B]}</g>
+<rect x="745" y="1168" width="200" height="16" rx="8" fill="#9ca3af" ${SW5}/><rect x="765" y="1048" width="160" height="124" rx="10" fill="#1b2340" ${SW5}/><rect x="775" y="1058" width="140" height="104" rx="6" fill="#9be7ff"/><rect x="792" y="1118" width="22" height="34" fill="${C.acc2}"/><rect x="824" y="1096" width="22" height="56" fill="${C.acc}"/><rect x="856" y="1074" width="22" height="78" fill="#4ade80"/>`;
+  return {back:chair,front:counter(top,body,items),legs:false}}
+let IC_A='flask',IC_B='house';
 
-function room(mood,pre,C,cat){
-  cat=cat||'math';const sit=SIT[cat]||'couch',F=furn(sit,cat,C),st=mood=='stress',skin='#f6c8a0',hair='#2d1b14',pants='#2b3a67',shirt=C.acc;
-  const ic=(PROPS(C)[cat]||PROPS(C).math)[0];
+function room(mood,pre,C,st){
+  st=st||{};const per=PERSONAS[st.persona]||PERSONAS.boy,sit=st.setting||'couch',I=ICONS(C),th=st.thought||'coin';
+  IC_A=th;IC_B=th;const F=furn(sit,I,C),stress=mood=='stress',car=sit=='car';
+  const skin=per.skin,hair=per.hair,pants='#2b3a67',shirt=per.shirt||C.acc,dkSkin=mix(skin,0.22,'k'),ltSkin=mix(skin,0.3,'w');
   let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920"><defs>
 <linearGradient id="${pre}wl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.bg2}"/><stop offset="1" stop-color="${C.bg1}"/></linearGradient>
 <linearGradient id="${pre}fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
 <linearGradient id="${pre}bm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c8" stop-opacity=".30"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></linearGradient>
+<linearGradient id="${pre}sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#fef3c7"/></linearGradient>
 <radialGradient id="${pre}lg"><stop offset="0" stop-color="#fff3b0" stop-opacity=".5"/><stop offset="1" stop-color="#fff3b0" stop-opacity="0"/></radialGradient>
-<radialGradient id="${pre}hd" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#ffe3cb"/><stop offset="1" stop-color="#eeb184"/></radialGradient>
+<radialGradient id="${pre}hd" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="${ltSkin}"/><stop offset="1" stop-color="${dkSkin}"/></radialGradient>
 <linearGradient id="${pre}tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient></defs>
-<g id="${pre}zg"><rect width="1080" height="1920" fill="url(#${pre}wl)"/>
-<rect y="1290" width="1080" height="630" fill="url(#${pre}fl)"/><rect y="1284" width="1080" height="12" fill="#000" opacity=".25"/>
-<path d="M80 770H340L640 1300H190Z" fill="url(#${pre}bm)"/>
-<circle cx="960" cy="800" r="330" fill="url(#${pre}lg)"/>
-<g transform="translate(80 470)">${sit=='travel'||cat=='finance'||cat=='math'||cat=='physics'||cat=='chemistry'||cat=='health'?decor(cat,C):''}</g>
-<rect x="985" y="800" width="12" height="500" fill="${INK}"/><path d="M935 705H1045L1022 802H958Z" fill="#ffd166" ${SW}/>
-<ellipse cx="540" cy="1405" rx="430" ry="46" fill="#000" opacity=".25"/>${F.back}`;
-  if(F.legs)s+=`<rect x="400" y="1165" width="280" height="72" rx="36" fill="${pants}" ${SW}/>
-<rect x="408" y="1215" width="70" height="158" rx="32" fill="${pants}" ${SW}/><rect x="602" y="1215" width="70" height="158" rx="32" fill="${pants}" ${SW}/>
-<ellipse cx="443" cy="1388" rx="62" ry="26" fill="#fff" ${SW}/><ellipse cx="637" cy="1388" rx="62" ry="26" fill="#fff" ${SW}/>`;
-  s+=`<rect x="498" y="900" width="84" height="60" fill="${skin}" ${SW5}/><ellipse cx="540" cy="935" rx="40" ry="16" fill="#c98e63" opacity=".55"/>
-<rect x="385" y="915" width="310" height="285" rx="70" fill="${shirt}" ${SW}/><rect x="385" y="915" width="310" height="285" rx="70" fill="url(#${pre}tg)"/>
-<path d="M415 975Q335 1085 470 1118" fill="none" stroke="${INK}" stroke-width="74" stroke-linecap="round"/><path d="M415 975Q335 1085 470 1118" fill="none" stroke="${shirt}" stroke-width="58" stroke-linecap="round"/>
+<g id="${pre}zg"><rect width="1080" height="1920" fill="url(#${pre}wl)"/>`;
+  if(car){s+=`<rect y="560" width="1080" height="700" fill="url(#${pre}sk)"/><path d="M0 980L1080 980V1260H0Z" fill="#6b7280"/><path d="M380 980L700 980L1080 1260H0Z" fill="#4b5563"/><path d="M530 990H550L590 1250H500Z" fill="#fff" opacity=".8"/><circle cx="220" cy="930" r="60" fill="#4ade80" ${SW5}/><circle cx="880" cy="920" r="74" fill="#4ade80" ${SW5}/>
+<path d="M0 560L180 560L40 1260H0Z" fill="#1f2937"/><path d="M1080 560L900 560L1040 1260H1080Z" fill="#1f2937"/><rect x="480" y="600" width="120" height="40" rx="14" fill="#1f2937" ${SW5}/><rect y="500" width="1080" height="70" fill="#1f2937"/>`}
+  else s+=`<rect y="1290" width="1080" height="630" fill="url(#${pre}fl)"/><rect y="1284" width="1080" height="12" fill="#000" opacity=".25"/><path d="M80 770H340L640 1300H190Z" fill="url(#${pre}bm)"/><circle cx="960" cy="800" r="330" fill="url(#${pre}lg)"/>
+<g transform="translate(80 470)">${decor(st.decor||'calendar',C)}</g><rect x="985" y="800" width="12" height="500" fill="${INK}"/><path d="M935 705H1045L1022 802H958Z" fill="#ffd166" ${SW}/>`;
+  s+=`<ellipse cx="540" cy="1405" rx="430" ry="46" fill="#000" opacity=".25"/>${F.back}`;
+  if(F.legs)s+=`<rect x="400" y="1165" width="280" height="72" rx="36" fill="${pants}" ${SW}/><rect x="408" y="1215" width="70" height="158" rx="32" fill="${pants}" ${SW}/><rect x="602" y="1215" width="70" height="158" rx="32" fill="${pants}" ${SW}/><ellipse cx="443" cy="1388" rx="62" ry="26" fill="#fff" ${SW}/><ellipse cx="637" cy="1388" rx="62" ry="26" fill="#fff" ${SW}/>`;
+  s+=`<rect x="498" y="900" width="84" height="60" fill="${skin}" ${SW5}/><ellipse cx="540" cy="935" rx="40" ry="16" fill="${dkSkin}" opacity=".55"/>
+<rect x="385" y="915" width="310" height="285" rx="70" fill="${shirt}" ${SW}/><rect x="385" y="915" width="310" height="285" rx="70" fill="url(#${pre}tg)"/>`;
+  if(per.tie)s+=`<path d="M522 925H558L564 962L540 1030L516 962Z" fill="${per.tie}" ${SW5}/>`;
+  if(per.dupatta)s+=`<path d="M430 925L690 1130L690 1190L430 985Z" fill="${per.dupatta}" ${SW5}/>`;
+  s+=`<path d="M415 975Q335 1085 470 1118" fill="none" stroke="${INK}" stroke-width="74" stroke-linecap="round"/><path d="M415 975Q335 1085 470 1118" fill="none" stroke="${shirt}" stroke-width="58" stroke-linecap="round"/>
 <path d="M665 975Q745 1085 610 1118" fill="none" stroke="${INK}" stroke-width="74" stroke-linecap="round"/><path d="M665 975Q745 1085 610 1118" fill="none" stroke="${shirt}" stroke-width="58" stroke-linecap="round"/>
 <rect x="480" y="1035" width="120" height="190" rx="24" fill="${INK}"/><rect x="490" y="1048" width="100" height="164" rx="14" fill="#e8ecff"/>`;
-  s+= st? `<text x="540" y="1170" font-size="120" font-weight="800" text-anchor="middle" fill="#ff4d6d">?</text>`
+  s+= stress? `<text x="540" y="1170" font-size="120" font-weight="800" text-anchor="middle" fill="#ff4d6d">?</text>`
         : `<path d="M508 1132L532 1160L576 1098" fill="none" stroke="#22c55e" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>`;
-  s+=`<circle cx="478" cy="1122" r="34" fill="${skin}" ${SW5}/><circle cx="602" cy="1122" r="34" fill="${skin}" ${SW5}/>${F.front}
-<g id="${pre}hg"><circle cx="410" cy="812" r="26" fill="${skin}" ${SW5}/><circle cx="670" cy="812" r="26" fill="${skin}" ${SW5}/>
-<circle cx="540" cy="800" r="130" fill="url(#${pre}hd)" ${SW}/>
-<path d="M408 800C398 690 470 660 540 662C610 660 682 690 672 800C650 735 600 712 540 712C480 712 430 735 408 800Z" fill="${hair}" ${SW}/>
-<path d="M455 712Q500 684 560 690" fill="none" stroke="#6b4a3a" stroke-width="9" stroke-linecap="round" opacity=".8"/>`;
-  if(!st) s+=`<ellipse cx="450" cy="862" rx="24" ry="15" fill="#ff8fab" opacity=".65"/><ellipse cx="630" cy="862" rx="24" ry="15" fill="#ff8fab" opacity=".65"/>`;
+  s+=`<circle cx="478" cy="1122" r="34" fill="${skin}" ${SW5}/><circle cx="602" cy="1122" r="34" fill="${skin}" ${SW5}/>${F.front}<g id="${pre}hg">`;
+  if(per.style=='long')s+=`<path d="M412 770Q372 900 392 1010L452 1010Q450 900 470 810Z" fill="${hair}" ${SW}/><path d="M668 770Q708 900 688 1010L628 1010Q630 900 610 810Z" fill="${hair}" ${SW}/>`;
+  if(per.style=='hijab')s+=`<ellipse cx="540" cy="810" rx="162" ry="172" fill="${per.scarf}" ${SW}/>`;
+  s+=`<circle cx="410" cy="812" r="26" fill="${skin}" ${SW5}/><circle cx="670" cy="812" r="26" fill="${skin}" ${SW5}/><circle cx="540" cy="800" r="130" fill="url(#${pre}hd)" ${SW}/>`;
+  if(per.style=='hijab')s+=`<path fill-rule="evenodd" d="M540 628C470 628 380 700 380 810C380 920 470 985 540 985C610 985 700 920 700 810C700 700 610 628 540 628ZM540 672C610 672 666 730 666 800C666 866 618 914 540 914C462 914 414 866 414 800C414 730 470 672 540 672Z" fill="${per.scarf}" ${SW}/><path d="M392 880Q384 990 470 1008L610 1008Q696 990 688 880Q540 960 392 880Z" fill="${per.scarf}" ${SW}/>`;
+  else if(per.style=='cap')s+=`<path d="M410 770Q420 650 540 646Q660 650 670 770Q540 730 410 770Z" fill="${per.cap}" ${SW}/><path d="M396 768Q540 722 706 780Q620 752 420 786Z" fill="${per.cap}" ${SW}/>`;
+  else{s+=`<path d="M408 800C398 690 470 660 540 662C610 660 682 690 672 800C650 735 600 712 540 712C480 712 430 735 408 800Z" fill="${hair}" ${SW}/><path d="M455 712Q500 684 560 690" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".35"/>`;
+    if(per.style=='bun')s+=`<circle cx="540" cy="640" r="44" fill="${hair}" ${SW}/>`;
+    if(per.clip)s+=`<rect x="600" y="690" width="46" height="16" rx="8" fill="${per.clip}" ${SW5}/>`;
+    if(per.band)s+=`<path d="M410 758Q540 722 670 758L670 786Q540 750 410 786Z" fill="${per.band}" ${SW5}/>`}
+  if(per.beard)s+=`<path d="M430 850Q440 962 540 975Q640 962 650 850Q600 918 540 918Q480 918 430 850Z" fill="#cbd5e1" ${SW5}/>`;
+  if(!stress)s+=`<ellipse cx="450" cy="862" rx="24" ry="15" fill="#ff8fab" opacity=".65"/><ellipse cx="630" cy="862" rx="24" ry="15" fill="#ff8fab" opacity=".65"/>`;
   [488,592].forEach((cx,i)=>{const id=i?'eR':'eL';
     s+=`<g id="${pre}${id}"><ellipse cx="${cx}" cy="805" rx="32" ry="36" fill="#fff" ${SW5}/><circle cx="${cx}" cy="811" r="19" fill="#5b3a1e"/><circle cx="${cx}" cy="811" r="19" fill="none" stroke="#3b2412" stroke-width="2"/><circle cx="${cx}" cy="811" r="9" fill="#0a0a0a"/><circle cx="${cx-6}" cy="804" r="5" fill="#fff"/></g>`});
-  s+= st? `<path d="M448 762L512 742M632 762L568 742" ${SW} fill="none"/><path d="M500 887Q540 852 580 887" fill="none" ${SW}/>`
+  s+= stress? `<path d="M448 762L512 742M632 762L568 742" ${SW} fill="none"/><path d="M500 887Q540 852 580 887" fill="none" ${SW}/>`
         : `<path d="M448 752Q480 728 514 748M632 752Q600 728 566 748" ${SW} fill="none"/><path d="M495 862Q540 938 585 862Z" fill="#7a1f2b" ${SW}/><path d="M505 866Q540 884 575 866L572 878Q540 896 508 878Z" fill="#fff"/>`;
   s+=`<path d="M535 832Q540 846 549 834" fill="none" ${SW5}/>`;
-  if(st) s+=`<g id="${pre}sw"><path d="M676 715Q706 757 676 779Q646 757 676 715Z" fill="#8fe3ff" ${SW5}/></g>`;
+  if(per.mustache)s+=`<path d="M500 856Q540 836 580 856Q562 874 540 866Q518 874 500 856Z" fill="${hair}" ${SW5}/>`;
+  if(per.glasses)s+=`<circle cx="488" cy="805" r="46" fill="#fff" fill-opacity=".14" ${SW5}/><circle cx="592" cy="805" r="46" fill="#fff" fill-opacity=".14" ${SW5}/><path d="M534 800Q540 792 546 800M442 800L414 790M638 800L666 790" fill="none" ${SW5}/>`;
+  if(stress)s+=`<g id="${pre}sw"><path d="M676 715Q706 757 676 779Q646 757 676 715Z" fill="#8fe3ff" ${SW5}/></g>`;
   s+=`</g>`;
-  // thought bubble: the problem (stress) or the solved state (happy)
   s+=`<g id="${pre}tb" transform="translate(800 600) scale(0)"><g fill="#fff" ${SW}><circle cx="-70" cy="10" r="72"/><circle cx="0" cy="-34" r="86"/><circle cx="82" cy="0" r="72"/><circle cx="18" cy="44" r="76"/><circle cx="-40" cy="44" r="62"/></g>
 <g fill="#fff"><circle cx="-70" cy="10" r="68"/><circle cx="0" cy="-34" r="82"/><circle cx="82" cy="0" r="68"/><circle cx="18" cy="44" r="72"/><circle cx="-40" cy="44" r="58"/></g>
-<circle cx="-118" cy="130" r="22" fill="#fff" ${SW5}/><circle cx="-160" cy="176" r="13" fill="#fff" ${SW5}/>
-<g transform="translate(-6 6) scale(.85)">${ic}</g>`+(st? `<text x="86" y="-22" font-size="110" font-weight="800" text-anchor="middle" fill="#ff4d6d" stroke="#fff" stroke-width="10" paint-order="stroke">?</text>`
+<circle cx="-118" cy="130" r="22" fill="#fff" ${SW5}/><circle cx="-160" cy="176" r="13" fill="#fff" ${SW5}/><g transform="translate(-6 6) scale(.85)">${I[th]||I.coin}</g>`+(stress? `<text x="86" y="-22" font-size="110" font-weight="800" text-anchor="middle" fill="#ff4d6d" stroke="#fff" stroke-width="10" paint-order="stroke">?</text>`
     : `<circle cx="84" cy="-30" r="44" fill="#4ade80" ${SW5}/><path d="M64 -30L80 -14L106 -48" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>`)+`</g>`;
   for(let i=0;i<3;i++){
-    s+= st? `<text id="${pre}f${i}" font-size="96" font-weight="800" text-anchor="middle" fill="#fff" stroke="${INK}" stroke-width="6" paint-order="stroke">?</text>`
+    s+= stress? `<text id="${pre}f${i}" font-size="96" font-weight="800" text-anchor="middle" fill="#fff" stroke="${INK}" stroke-width="6" paint-order="stroke">?</text>`
           : `<path id="${pre}f${i}" d="M0 -30L9 -9L32 -9L14 5L20 28L0 15L-20 28L-14 5L-32 -9L-9 -9Z" fill="#ffd166" ${SW5}/>`;}
   for(let i=0;i<14;i++)s+=`<circle id="${pre}d${i}" cx="${200+(i*83)%380}" cy="${800+(i*127)%480}" r="${3+i%3*1.5}" fill="#fff" opacity=".5"/>`;
   return s+'</g></svg>';
@@ -960,7 +1062,7 @@ function charRefs(o,pre){Object.assign(o,{zg:$(pre+'zg'),head:$(pre+'hg'),sw:$(p
 
 // ===== scene 1: the problem (character on the couch) =====
 let o=mkScene(1);
-o.art.innerHTML=room('stress','a',C,D.cat);charRefs(o,'a');
+o.art.innerHTML=room('stress','a',C,D.story);charRefs(o,'a');
 o.c.className='topbox';
 const hk=h('div','hook');
 const words=D.hook_text.split(/\s+/).filter(Boolean);
@@ -998,12 +1100,12 @@ const num=h('div','num');
 if(m&&!/^\//.test(m[3])){num.classList.add('count');num.dataset.pre=m[1];num.dataset.suf=m[3];
   num.dataset.to=parseFloat(m[2].replace(/,/g,''));num.dataset.dec=(m[2].split('.')[1]||'').length;
   num.dataset.start=0.7;num.dataset.dur=1.6;num.textContent=m[1]+'0'+m[3]}else{num.textContent=D.result_value}
-const rc2=a(h('div','rcard'),0.35,'pop');rc2.append(h('div','rl',D.result_label),num,h('div','rn',D.calc_name));
+const rc2=a(h('div','rcard'),0.35,'pop');rc2.append(h('div','rl',D.result_label),num,h('div','rn',D.calc_name),a(h('div','react',D.reaction||'🎉'),1.0,'pop'));
 o.c.append(a(h('div','okc','✓'),0.1,'pop'),rc2);subtitle(o,3);
 
 // ===== scene 5: pull out of the eye -> happy ending -> type the website into the browser =====
 o=mkScene(2);
-o.art.innerHTML=room('happy','d',C,D.cat);charRefs(o,'d');
+o.art.innerHTML=room('happy','d',C,D.story);charRefs(o,'d');
 o.c.className='topbox';
 const abar=a(h('div','abar typed'),1.0,'up');abar.dataset.text=D.site_url;abar.dataset.start=1.3;abar.dataset.speed=14;
 const ctaWrap=mkBtn(D.cta,'big2',2.9,3.7,false);ctaWrap.dataset.pulse=4.0;
@@ -1422,8 +1524,10 @@ def main():
             (d["cta_narration"], 5.4)]
     lap("script")
     with ThreadPoolExecutor(max_workers=len(plan)) as ex:      # five voice clips at the same time
-        voices = list(ex.map(lambda it: synth_voice(it[1][0], lang, WORK / f"a{it[0]}.mp3"), enumerate(plan)))
-    voice_used = voices[-1]
+        cv, nv = pick_voices(lang, row.get("persona"))
+        voices = list(ex.map(lambda it: synth_voice(it[1][0], lang, WORK / f"a{it[0]}.mp3",
+                                                    [cv, nv] if it[0] == 0 else [nv, cv]), enumerate(plan)))
+    voice_used = f"{voices[0]} (character) / {voices[-1]} (narrator)"
     timing, wavs, t0 = [], [], 0.0
     for i, (text, min_dur) in enumerate(plan):
         raw, vwav, wav = WORK / f"a{i}.mp3", WORK / f"v{i}.wav", WORK / f"a{i}.wav"
@@ -1449,6 +1553,7 @@ def main():
 
     en = d.get("english_subtitles")
     data = {
+        "story": story_look(row), "reaction": (row.get("reaction") or "🎉").strip(),
         "dpr": SCALE, "cat": (row.get("category") or "math").strip().lower(),
         "narr_en": [str(x) for x in en[:5]] if isinstance(en, list) and len(en) >= 5 and lang != "english" else None,
         "site_tag": CFG.get("site_tagline", ""),
@@ -1491,6 +1596,7 @@ def main():
     (OUT / "caption.txt").write_text(caption, encoding="utf-8")
     report = {"calculator": row["name"], "language": lang, "angle": brief["angle"][0], "voice": voice_used,
               "quality": f"{W}x{H}", "script_issues": issues, "notes": notes, "video_qa": vqa,
+              "story": {"seed": row.get("story", ""), "format": row.get("format", ""), "look": story_look(row)},
               "seconds_per_step": TIMES,
               "creative_team": team, "learning": {k: v for k, v in brief["learn"].items() if k != "hooks"}}
     (OUT / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
