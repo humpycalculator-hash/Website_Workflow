@@ -7,14 +7,12 @@ import textwrap
 
 from PIL import Image, ImageDraw, ImageFont
 from playwright.async_api import async_playwright
-import edge_tts
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "output"
 ASSETS = OUT / "assets"
 W, H = 1080, 1920
 URL = "https://www.humpycalculator.com"
-VOICE = "en-US-AriaNeural"
 FPS = 30
 
 SCRIPT = [
@@ -111,8 +109,17 @@ def make_scene(index, title, subtitle, site_img):
     return im
 
 
-async def make_voice(text, destination):
-    await edge_tts.Communicate(text, VOICE).save(str(destination))
+def make_voice(text, destination):
+    # Use a locally installed voice so the build does not depend on
+    # Microsoft's Edge TTS websocket, which can reject GitHub runners.
+    run([
+        "espeak-ng",
+        "-v", "en-us",
+        "-s", "148",
+        "-a", "165",
+        "-w", str(destination),
+        text,
+    ])
 
 
 def probe_duration(path):
@@ -138,11 +145,11 @@ async def main():
     segments = []
     for index, (title, subtitle) in enumerate(SCRIPT):
         scene_path = ASSETS / f"scene_{index + 1:02d}.png"
-        audio_path = ASSETS / f"voice_{index + 1:02d}.mp3"
+        audio_path = ASSETS / f"voice_{index + 1:02d}.wav"
         clip_path = ASSETS / f"clip_{index + 1:02d}.mp4"
 
         make_scene(index, title, subtitle, site_img).save(scene_path)
-        await make_voice(subtitle, audio_path)
+        make_voice(subtitle, audio_path)
         duration = probe_duration(audio_path) + 0.35
 
         print(f"Rendering scene {index + 1}/{len(SCRIPT)} ({duration:.1f}s)...")
