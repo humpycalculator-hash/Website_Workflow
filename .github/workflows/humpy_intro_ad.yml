@@ -1,3 +1,4 @@
+
 name: Humpy Calculator - Intro Advertisement
 
 on:
@@ -31,12 +32,16 @@ jobs:
         working-directory: intro-ad
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          python -m playwright install chromium --with-deps
+          python -m pip install -r requirements.txt
 
       - name: Generate introduction advertisement
         working-directory: intro-ad
         run: python intro_ad.py
+
+      - name: Verify generated video
+        run: |
+          test -s intro-ad/output/humpycalculator_intro_1080x1920.mp4
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 intro-ad/output/humpycalculator_intro_1080x1920.mp4
 
       - name: Upload finished video
         uses: actions/upload-artifact@v4
