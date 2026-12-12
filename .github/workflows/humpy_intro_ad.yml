@@ -24,19 +24,60 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y blender ffmpeg
+          blender --version
+          ffmpeg -version
 
       - name: Install voice generation dependency
         run: |
           python3 -m pip install --user --break-system-packages edge-tts
 
-      - name: Generate natural character voices
+      - name: Prepare output directory
         run: |
           mkdir -p output
+
+      - name: Generate natural character voices
+        run: |
           python3 intro-ad/voice-generation/generate_voice.py
+
+          echo "Checking voice file..."
+          find . -type f -name "*.mp3"
+
+          if [ ! -f output/voiceover.mp3 ]; then
+            echo "ERROR: output/voiceover.mp3 was not created."
+            exit 1
+          fi
 
       - name: Render 3D animation with Blender
         run: |
-          blender --background --factory-startup --python intro-ad/intro_ad.py
+          set -o pipefail
+
+          echo "Starting Blender..."
+          blender --background --factory-startup \
+            --python intro-ad/intro_ad.py \
+            2>&1 | tee blender_render.log
+
+      - name: Locate rendered animation
+        run: |
+          echo "Searching for rendered MP4 files..."
+
+          find . -type f -name "*.mp4" -print
+
+          if [ ! -f output/humpycalculator_video_silent.mp4 ]; then
+            VIDEO=$(find . -type f -name "*.mp4" \
+              ! -path "./output/humpycalculator_intro_1080x1920.mp4" \
+              -print -quit)
+
+            if [ -n "$VIDEO" ]; then
+              echo "Found video at: $VIDEO"
+              cp "$VIDEO" output/humpycalculator_video_silent.mp4
+            else
+              echo "ERROR: Blender did not produce an MP4."
+              cat blender_render.log
+              exit 1
+            fi
+          fi
+
+          ls -lh output/humpycalculator_video_silent.mp4
 
       - name: Combine animation and dialogue
         run: |
@@ -44,10 +85,22 @@ jobs:
             -i output/humpycalculator_video_silent.mp4 \
             -i output/voiceover.mp3 \
             -map 0:v:0 -map 1:a:0 \
-            -c:v copy -c:a aac -b:a 192k \
+            -c:v copy \
+            -c:a aac -b:a 192k \
             -af "apad=pad_dur=55,atrim=0:55" \
-            -shortest -movflags +faststart \
+            -shortest \
+            -movflags +faststart \
             output/humpycalculator_intro_1080x1920.mp4
+
+      - name: Verify final advertisement
+        run: |
+          ffprobe -v error \
+            -show_entries format=duration \
+            -show_entries stream=width,height \
+            -of default=noprint_wrappers=1 \
+            output/humpycalculator_intro_1080x1920.mp4
+
+          ls -lh output/humpycalculator_intro_1080x1920.mp4
 
       - name: Upload finished advertisement
         uses: actions/upload-artifact@v4
