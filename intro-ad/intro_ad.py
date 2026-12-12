@@ -27,18 +27,29 @@ elif "BLENDER_EEVEE" in available_engines:
     scene.render.engine = "BLENDER_EEVEE"
 else:
     scene.render.engine = "BLENDER_WORKBENCH"
-scene.eevee.taa_render_samples = 16
+
+# Blender 5.0.1 compatible rendering configuration
+
+if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
+    scene.eevee.taa_render_samples = 16
+
 scene.render.resolution_x = 1080
 scene.render.resolution_y = 1920
 scene.render.resolution_percentage = 100
 scene.render.fps = FPS
+scene.frame_start = 1
 scene.frame_end = END
-scene.render.image_settings.file_format = "FFMPEG"
-scene.render.ffmpeg.format = "MPEG4"
-scene.render.ffmpeg.codec = "H264"
-scene.render.ffmpeg.constant_rate_factor = "MEDIUM"
-scene.render.ffmpeg.ffmpeg_preset = "GOOD"
-scene.render.filepath = str((OUT / "humpycalculator_video_silent.mp4").resolve())
+
+# Render PNG frames; FFmpeg will create the MP4 afterwards.
+FRAMES = OUT / "frames"
+FRAMES.mkdir(parents=True, exist_ok=True)
+
+scene.render.image_settings.file_format = "PNG"
+scene.render.image_settings.color_mode = "RGB"
+scene.render.image_settings.color_depth = "8"
+scene.render.use_file_extension = True
+scene.render.filepath = str((FRAMES / "frame_").resolve())
+
 scene.world.color = (0.035, 0.045, 0.085)
 
 # Color management
@@ -269,6 +280,28 @@ for obj in scene.objects:
             for key in fc.keyframe_points:
                 key.interpolation = "BEZIER"
 
+
+# Save the Blender project.
 scene.frame_set(1)
-bpy.ops.wm.save_as_mainfile(filepath=str((OUT / "humpycalculator_intro_project.blend").resolve()))
+
+project_path = OUT / "humpycalculator_intro_project.blend"
+
+bpy.ops.wm.save_as_mainfile(
+    filepath=str(project_path.resolve())
+)
+
+# Render all 1,375 frames as PNG images.
+print("======================================")
+print("HUMPY CALCULATOR INTRO AD")
+print("Starting PNG frame rendering...")
+print("Total frames:", END)
+print("Output directory:", FRAMES.resolve())
+print("======================================")
+
 bpy.ops.render.render(animation=True)
+
+print("======================================")
+print("BLENDER RENDER COMPLETED")
+print("PNG frames saved successfully.")
+print("======================================")
+
