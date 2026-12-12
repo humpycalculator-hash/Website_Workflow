@@ -31,21 +31,32 @@ jobs:
 
       - name: Generate natural character voices
         run: |
-          python3 intro-ad/scripts/generate_voice.py
           mkdir -p output
+          python3 intro-ad/voice-generation/generate_voice.py
+
+      - name: Check generated voice
+        run: |
+          ls -lh output/voiceover.mp3
 
       - name: Render 3D animation with Blender
         run: |
           blender --background --factory-startup --python intro-ad/blender/intro_ad.py
 
+      - name: Check rendered video
+        run: |
+          ls -lh output/humpycalculator_video_silent.mp4
+
       - name: Combine animation and dialogue
         run: |
-          ffmpeg -y -i output/humpycalculator_video_silent.mp4 \
+          ffmpeg -y \
+            -i output/humpycalculator_video_silent.mp4 \
             -i output/voiceover.mp3 \
             -map 0:v:0 -map 1:a:0 \
-            -c:v copy -c:a aac -b:a 192k \
+            -c:v copy \
+            -c:a aac -b:a 192k \
             -af "apad=pad_dur=55,atrim=0:55" \
-            -shortest -movflags +faststart \
+            -shortest \
+            -movflags +faststart \
             output/humpycalculator_intro_1080x1920.mp4
 
       - name: Upload finished advertisement
