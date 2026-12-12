@@ -31,75 +31,91 @@ jobs:
         run: |
           python3 -m pip install --user --break-system-packages edge-tts
 
-      - name: Prepare output directory
+      - name: Prepare output directories
         run: |
-          mkdir -p output
+          mkdir -p output/frames
 
       - name: Generate natural character voices
         run: |
           python3 intro-ad/voice-generation/generate_voice.py
 
           echo "Checking voice file..."
-          find . -type f -name "*.mp3"
-
-          if [ ! -f output/voiceover.mp3 ]; then
+          if [ ! -s output/voiceover.mp3 ]; then
             echo "ERROR: output/voiceover.mp3 was not created."
+            find . -type f -name "*.mp3" -print
             exit 1
           fi
+
+          ls -lh output/voiceover.mp3
 
       - name: Render 3D animation with Blender
         run: |
           set -o pipefail
 
-          echo "Starting Blender..."
+          echo "Starting Blender PNG rendering..."
+
           blender --background --factory-startup \
             --python intro-ad/intro_ad.py \
             2>&1 | tee blender_render.log
 
-      - name: Locate rendered animation
+      - name: Verify rendered PNG frames
         run: |
-          echo "Searching for rendered MP4 files..."
+          echo "Checking rendered frames..."
 
-          find . -type f -name "*.mp4" -print
+          COUNT=$(find output/frames -maxdepth 1 -type f -name 'frame_*.png' | wc -l)
 
-          if [ ! -f output/humpycalculator_video_silent.mp4 ]; then
-            VIDEO=$(find . -type f -name "*.mp4" \
-              ! -path "./output/humpycalculator_intro_1080x1920.mp4" \
-              -print -quit)
+          echo "Rendered frames: $COUNT"
 
-            if [ -n "$VIDEO" ]; then
-              echo "Found video at: $VIDEO"
-              cp "$VIDEO" output/humpycalculator_video_silent.mp4
-            else
-              echo "ERROR: Blender did not produce an MP4."
-              cat blender_render.log
-              exit 1
-            fi
+          if [ "$COUNT" -ne 1375 ]; then
+            echo "ERROR: Expected 1375 PNG frames, but found $COUNT."
+            echo "Blender log:"
+            cat blender_render.log
+            exit 1
           fi
 
-          ls -lh output/humpycalculator_video_silent.mp4
+          ls output/frames | head
+          ls output/frames | tail
 
-      - name: Combine animation and dialogue
+      - name: Convert PNG frames into silent MP4
+        run: |
+          ffmpeg -y \
+            -framerate 25 \
+            -start_number 1 \
+            -i output/frames/frame_%04d.png \
+            -frames:v 1375 \
+            -c:v libx264 \
+            -preset medium \
+            -crf 20 \
+            -pix_fmt yuv420p \
+            -movflags +faststart \
+            output/humpycalculator_video_silent.mp4
+
+      - name: Combine animation and character dialogue
         run: |
           ffmpeg -y \
             -i output/humpycalculator_video_silent.mp4 \
             -i output/voiceover.mp3 \
-            -map 0:v:0 -map 1:a:0 \
+            -map 0:v:0 \
+            -map 1:a:0 \
             -c:v copy \
-            -c:a aac -b:a 192k \
-            -af "apad=pad_dur=55,atrim=0:55" \
-            -shortest \
+            -c:a aac \
+            -b:a 192k \
+            -af "apad,atrim=duration=55" \
+            -t 55 \
             -movflags +faststart \
             output/humpycalculator_intro_1080x1920.mp4
 
       - name: Verify final advertisement
         run: |
+          echo "Final video information:"
+
           ffprobe -v error \
             -show_entries format=duration \
             -show_entries stream=width,height \
             -of default=noprint_wrappers=1 \
             output/humpycalculator_intro_1080x1920.mp4
 
+          echo "Final file:"
           ls -lh output/humpycalculator_intro_1080x1920.mp4
 
       - name: Upload finished advertisement
