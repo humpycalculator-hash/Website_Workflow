@@ -1,798 +1,700 @@
+"""
+Humpy Calculator - 3D cartoon intro ad (Blender 5.0.1, runs headless on CPU).
+
+Usage (from the repository root):
+    python intro-ad/intro_ad.py                      # all 1375 frames
+    python intro-ad/intro_ad.py --start 1 --end 344  # a range of frames
+    python intro-ad/intro_ad.py --stills 100,600 --scale 30   # quick previews
+
+It needs the 'bpy' Python package (pip install bpy==5.0.1, Python 3.11).
+Frames are written to output/frames/frame_0001.png ... frame_1375.png
+If output/dialogue.json exists (made by generate_voice.py) the mouths and
+speech bubbles follow the real voice timing.
+"""
+import argparse
+import json
+import math
+import os
+import random
+import sys
+from pathlib import Path
+
 import bpy
-import math
 from mathutils import Vector
-from pathlib import Path
 
-# Humpy Calculator 3D intro ad
-# Render target: 1080x1920 portrait, 25 fps, 55 seconds.
-# Original primitive-based cartoon characters and props.
-
-OUT = Path("output")import bpy
-import math
-from mathutils import Vector
-from pathlib import Path
-
-# Humpy Calculator 3D intro ad
-# 1080x1920 portrait, 25 fps, 55 seconds (1375 PNG frames).
-
-OUT = Path("output")
-OUT.mkdir(parents=True, exist_ok=True)
-FRAMES = OUT / "frames"
-FRAMES.mkdir(parents=True, exist_ok=True)
-
+# ----------------------------------------------------------------- settings
 FPS = 25
-DURATION = 55
-END = FPS * DURATION
+TOTAL_FRAMES = 1375            # 55 seconds
+WIDTH, HEIGHT = 1080, 1920
+SITE = "humpycalculator.com"
 
-# Reset the default scene.
-bpy.ops.object.select_all(action="SELECT")
-bpy.ops.object.delete(use_global=False)
+ap = argparse.ArgumentParser()
+ap.add_argument("--start", type=int, default=1)
+ap.add_argument("--end", type=int, default=TOTAL_FRAMES)
+ap.add_argument("--scale", type=int, default=int(os.environ.get("HC_SCALE", "100")),
+                help="render size in percent (use 25-30 for quick tests)")
+ap.add_argument("--samples", type=int, default=int(os.environ.get("HC_SAMPLES", "6")))
+ap.add_argument("--stills", type=str, default="",
+                help="comma separated frame numbers to render as single preview images")
+ap.add_argument("--out", type=str, default=os.environ.get("HC_OUT", "output"))
+_argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+ARGS, _ = ap.parse_known_args(_argv)
+
+OUT = Path(ARGS.out).resolve()
+FRAMES_DIR = OUT / "frames"
+
+
+def sec(t):
+    """seconds -> frame number (frame 1 is time 0)"""
+    return int(round(t * FPS)) + 1
+
+
+# ------------------------------------------------------------------ dialogue
+DEFAULT_DIALOGUE = [
+    {"id": "b1", "speaker": "boy", "text": "x + 18 = 42?\nI can't solve it!", "start": 1.2, "end": 5.5},
+    {"id": "b2", "speaker": "boy", "text": "Why is this\nso hard?!", "start": 8.2, "end": 11.0},
+    {"id": "b3", "speaker": "boy", "text": "Ugh... I give up.", "start": 14.0, "end": 16.0},
+    {"id": "r1", "speaker": "robot", "text": "Don't worry!\nHumpy Calculator\ncan help!", "start": 21.2, "end": 25.0},
+    {"id": "b4", "speaker": "boy", "text": "Really? Show me!", "start": 25.9, "end": 27.6},
+    {"id": "r2", "speaker": "robot", "text": "Let me show you!", "start": 28.3, "end": 30.5},
+    {"id": "r3", "speaker": "robot", "text": None, "start": 31.5, "end": 35.0},
+    {"id": "r4", "speaker": "robot", "text": None, "start": 36.0, "end": 39.5},
+    {"id": "r5", "speaker": "robot", "text": None, "start": 40.6, "end": 43.5},
+    {"id": "b5", "speaker": "boy", "text": "x = 24!  Wow!", "start": 44.3, "end": 46.0},
+    {"id": "r6", "speaker": "robot", "text": None, "start": 46.9, "end": 54.0},
+]
+dj = OUT / "dialogue.json"
+if dj.exists():
+    DIALOGUE = json.loads(dj.read_text(encoding="utf-8"))
+    print("Using voice timing from", dj)
+else:
+    DIALOGUE = DEFAULT_DIALOGUE
+    print("dialogue.json not found - using built-in timing")
+
+# ------------------------------------------------------------------ scene
+bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
+scene.render.fps = FPS
+scene.frame_start = 1
+scene.frame_end = TOTAL_FRAMES
+random.seed(7)
 
-# Select an available render engine.
-available_engines = {
-    item.identifier
-    for item in scene.render.bl_rna.properties["engine"].enum_items
+
+def safe_set(obj, name, value):
+    try:
+        setattr(obj, name, value)
+    except Exception as exc:  # setting names differ a little between versions
+        print("note: could not set %s (%s)" % (name, str(exc)[:60]))
+
+
+# ---- materials
+def mat(name, color, rough=0.5, metal=0.0, emit=0.0, emit_color=None):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (color[0], color[1], color[2], 1.0)
+    bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Metallic"].default_value = metal
+    safe_set(m.cycles, "emission_sampling", "NONE")   # glow looks the same, renders faster
+    if emit > 0:
+        ec = emit_color or color
+        bsdf.inputs["Emission Color"].default_value = (ec[0], ec[1], ec[2], 1.0)
+        bsdf.inputs["Emission Strength"].default_value = emit
+    return m
+
+
+M = {
+    "skin": mat("skin", (0.95, 0.68, 0.50), 0.55),
+    "hair": mat("hair", (0.10, 0.06, 0.04), 0.6),
+    "hoodie": mat("hoodie", (0.10, 0.28, 0.85), 0.7),
+    "hoodie2": mat("hoodie2", (0.07, 0.20, 0.62), 0.7),
+    "white": mat("white", (0.95, 0.95, 0.95), 0.35),
+    "black": mat("black", (0.02, 0.02, 0.03), 0.3),
+    "brow": mat("brow", (0.08, 0.05, 0.03), 0.6),
+    "mouth": mat("mouth", (0.25, 0.04, 0.05), 0.5),
+    "wood": mat("wood", (0.42, 0.25, 0.11), 0.55),
+    "wood2": mat("wood2", (0.30, 0.17, 0.07), 0.6),
+    "floor": mat("floor", (0.07, 0.16, 0.40), 0.25),
+    "wall": mat("wall", (0.06, 0.09, 0.26), 0.9),
+    "silver": mat("silver", (0.78, 0.82, 0.88), 0.28, 0.9),
+    "dark": mat("dark", (0.04, 0.05, 0.09), 0.25, 0.4),
+    "cyan": mat("cyan", (0.1, 0.9, 1.0), 0.3, 0.0, 6.0, (0.1, 0.9, 1.0)),
+    "cyan_soft": mat("cyan_soft", (0.1, 0.8, 1.0), 0.3, 0.0, 2.0, (0.1, 0.8, 1.0)),
+    "screen": mat("screen", (0.03, 0.08, 0.18), 0.2, 0.0, 1.2, (0.05, 0.25, 0.6)),
+    "screen_text": mat("screen_text", (0.9, 1.0, 1.0), 0.3, 0.0, 4.0, (0.8, 1.0, 1.0)),
+    "green": mat("green", (0.2, 1.0, 0.5), 0.3, 0.0, 5.0, (0.2, 1.0, 0.5)),
+    "paper": mat("paper", (0.97, 0.95, 0.88), 0.8),
+    "red_ink": mat("red_ink", (0.85, 0.08, 0.08), 0.5, 0.0, 0.4, (0.9, 0.1, 0.1)),
+    "yellow": mat("yellow", (1.0, 0.8, 0.1), 0.45),
+    "pink": mat("pink", (0.95, 0.45, 0.5), 0.6),
+    "bubble": mat("bubble", (0.98, 0.98, 1.0), 0.6, 0.0, 0.5, (1, 1, 1)),
+    "ink": mat("ink", (0.06, 0.08, 0.2), 0.5),
+    "card": mat("card", (0.08, 0.18, 0.5), 0.4, 0.0, 0.4, (0.1, 0.25, 0.7)),
+    "violet": mat("violet", (0.62, 0.45, 1.0), 0.3, 0.0, 4.0, (0.62, 0.45, 1.0)),
+    "gold": mat("gold", (1.0, 0.78, 0.2), 0.3, 0.0, 3.0, (1.0, 0.78, 0.2)),
+    "glow_w": mat("glow_w", (1, 1, 1), 0.3, 0.0, 5.0, (1, 1, 1)),
+    "bokeh_a": mat("bokeh_a", (0.1, 0.5, 0.8), 0.5, 0.0, 0.35, (0.1, 0.5, 0.8)),
+    "bokeh_b": mat("bokeh_b", (0.4, 0.25, 0.8), 0.5, 0.0, 0.35, (0.4, 0.25, 0.8)),
+    "sym": mat("sym", (0.2, 0.5, 1.0), 0.5, 0.0, 1.2, (0.2, 0.5, 1.0)),
 }
-if "BLENDER_EEVEE_NEXT" in available_engines:
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
-elif "BLENDER_EEVEE" in available_engines:
-    scene.render.engine = "BLENDER_EEVEE"
+
+
+# ---- object helpers (everything is positioned relative to its parent)
+def link(o):
+    scene.collection.objects.link(o)
+    return o
+
+
+def empty(name, loc=(0, 0, 0), rot=(0, 0, 0), parent=None):
+    o = link(bpy.data.objects.new(name, None))
+    o.location = loc
+    o.rotation_euler = rot
+    if parent:
+        o.parent = parent
+    return o
+
+
+def prim(kind, loc, scale, m, parent=None, rot=(0, 0, 0), smooth=True, bevel=0.0, name=None):
+    if kind == "cube":
+        bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+    elif kind == "sphere":
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.5, segments=32, ring_count=16, location=loc)
+    elif kind == "cyl":
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.5, depth=1, vertices=32, location=loc)
+    elif kind == "cone":
+        bpy.ops.mesh.primitive_cone_add(radius1=0.5, radius2=0.0, depth=1, vertices=32, location=loc)
+    elif kind == "torus":
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.5, minor_radius=0.06, location=loc)
+    else:
+        raise ValueError(kind)
+    o = bpy.context.active_object
+    if name:
+        o.name = name
+    o.scale = scale
+    o.rotation_euler = rot
+    o.data.materials.append(m)
+    if smooth and kind != "cube":
+        for p in o.data.polygons:
+            p.use_smooth = True
+    if bevel > 0:
+        b = o.modifiers.new("bevel", "BEVEL")
+        b.width = bevel
+        b.segments = 4
+        for p in o.data.polygons:
+            p.use_smooth = True
+    if parent:
+        o.parent = parent
+    return o
+
+
+def text(body, size, loc, m, parent=None, align="CENTER", extrude=0.02, rot=(math.pi / 2, 0, 0), name="txt"):
+    c = bpy.data.curves.new(name, "FONT")
+    c.body = body
+    c.size = size
+    c.align_x = align
+    c.align_y = "CENTER"
+    c.extrude = extrude
+    c.space_line = 1.05
+    o = link(bpy.data.objects.new(name, c))
+    o.location = loc
+    o.rotation_euler = rot
+    o.data.materials.append(m)
+    if parent:
+        o.parent = parent
+    return o
+
+
+def key(o, frame, **kw):
+    """keyframe location / rotation_euler / scale at a frame"""
+    if "loc" in kw:
+        o.location = kw["loc"]
+        o.keyframe_insert("location", frame=frame)
+    if "rot" in kw:
+        o.rotation_euler = kw["rot"]
+        o.keyframe_insert("rotation_euler", frame=frame)
+    if "scl" in kw:
+        o.scale = kw["scl"]
+        o.keyframe_insert("scale", frame=frame)
+
+
+TINY = (0.001, 0.001, 0.001)
+
+
+def pop(o, t_in, t_out=None, big=None):
+    """Object is invisible (tiny) until t_in seconds, pops in with a bounce,
+    and (optionally) shrinks away at t_out seconds."""
+    base = tuple(big) if big else tuple(o.scale)
+    base = tuple(base)
+    f_in = sec(t_in)
+    if f_in > 1:
+        key(o, 1, scl=TINY)
+        key(o, f_in - 1, scl=TINY)
+    else:
+        key(o, 1, scl=TINY)
+    key(o, f_in + 5, scl=tuple(v * 1.15 for v in base))
+    key(o, f_in + 9, scl=tuple(v * 0.97 for v in base))
+    key(o, f_in + 12, scl=base)
+    if t_out is not None:
+        f_out = sec(t_out)
+        key(o, f_out, scl=base)
+        key(o, f_out + 7, scl=TINY)
+
+
+def wiggle(o, axis, amp, period_s, t0, t1, base_rot):
+    """oscillate one rotation axis between t0 and t1 (seconds)"""
+    n = int((t1 - t0) / (period_s / 2.0))
+    for i in range(n + 1):
+        t = t0 + i * period_s / 2.0
+        r = list(base_rot)
+        r[axis] = base_rot[axis] + amp * (1 if i % 2 == 0 else -1)
+        key(o, sec(t), rot=tuple(r))
+
+
+# ---- world, floor, walls
+world = bpy.data.worlds.new("world")
+scene.world = world
+world.use_nodes = True
+bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
+bg.inputs["Color"].default_value = (0.05, 0.08, 0.22, 1)
+bg.inputs["Strength"].default_value = 0.9
+
+prim("cube", (0, 2.0, -0.1), (40, 40, 0.2), M["floor"], smooth=False, name="floor")
+prim("cube", (0, 7.0, 10), (40, 0.3, 40), M["wall"], smooth=False, name="wall")
+
+# soft glowing discs on the wall (bokeh) and floating math symbols
+for i in range(14):
+    x = random.uniform(-6, 6)
+    z = random.uniform(1.0, 11.0)
+    s = random.uniform(0.4, 1.2)
+    glow = prim("cyl", (x, 6.7, z), (s, s, 0.05), M["bokeh_a"] if i % 2 else M["bokeh_b"],
+                rot=(math.pi / 2, 0, 0), name="bokeh")
+    key(glow, 1, loc=(x, 6.7, z))
+    key(glow, TOTAL_FRAMES, loc=(x, 6.7, z + random.uniform(-1.5, 1.5)))
+SYMS = ["+", "-", "=", "%", "x", "7", "42", "18", "?"]
+for i, s in enumerate(SYMS * 2):
+    x = random.uniform(-5.5, 5.5)
+    z = random.uniform(5.2, 11.0)
+    t = text(s, random.uniform(0.7, 1.3), (x, 6.5, z), M["sym"], extrude=0.05, name="sym")
+    r0 = (math.pi / 2, 0, random.uniform(-0.4, 0.4))
+    t.rotation_euler = r0
+    key(t, 1, loc=(x, 6.5, z), rot=r0)
+    key(t, TOTAL_FRAMES, loc=(x + random.uniform(-0.8, 0.8), 6.5, z + random.uniform(-1.2, 1.2)),
+        rot=(math.pi / 2, 0, r0[2] + random.uniform(-0.8, 0.8)))
+
+# ---- desk, laptop, notebook, pencil
+desk = empty("desk", (-1.15, -0.25, 0))
+prim("cube", (0, 0, 1.5), (3.8, 1.7, 0.16), M["wood"], parent=desk, bevel=0.04, name="desk_top")
+for dx in (-1.75, 1.75):
+    for dy in (-0.7, 0.7):
+        prim("cube", (dx, dy, 0.72), (0.14, 0.14, 1.44), M["wood2"], parent=desk, name="desk_leg")
+
+laptop = empty("laptop", (-2.15, -0.35, 1.58), parent=None)
+prim("cube", (0, 0, 0.03), (1.9, 1.2, 0.07), M["silver"], parent=laptop, bevel=0.02, name="laptop_base")
+hinge = empty("laptop_hinge", (0, 0.5, 0.06), (-0.24, 0, 0), parent=laptop)
+prim("cube", (0, 0, 0.58), (1.9, 0.07, 1.16), M["silver"], parent=hinge, bevel=0.02, name="laptop_back")
+prim("cube", (0, -0.045, 0.58), (1.74, 0.02, 1.0), M["screen"], parent=hinge, name="laptop_screen")
+eq = text("x + 18 = 42", 0.2, (0, -0.07, 0.68), M["screen_text"], parent=hinge, extrude=0.01, name="equation")
+qm = text("?", 0.34, (0.0, -0.07, 0.30), M["gold"], parent=hinge, extrude=0.01, name="qmark")
+# answer shown on the screen later
+ans = text("x = 24", 0.34, (0, -0.07, 0.62), M["green"], parent=hinge, extrude=0.01, name="answer")
+tick = text("OK", 0.30, (0, -0.07, 0.25), M["green"], parent=hinge, extrude=0.01, name="answer_ok")
+
+# the equation + question mark disappear when the answer appears
+T_ANS_IN, T_ANS_OUT = 36.0, 44.8
+for o in (eq, qm):
+    b = tuple(o.scale)
+    key(o, 1, scl=b)
+    key(o, sec(T_ANS_IN) - 1, scl=b)
+    key(o, sec(T_ANS_IN) + 6, scl=TINY)
+    key(o, sec(T_ANS_OUT) + 12, scl=TINY)
+    key(o, sec(T_ANS_OUT) + 20, scl=b)
+pop(ans, T_ANS_IN, T_ANS_OUT + 0.4)
+pop(tick, T_ANS_IN + 0.5, T_ANS_OUT + 0.4)
+
+nb = empty("notebook", (0.5, -0.72, 1.62), (-0.55, 0, 0.12))
+prim("cube", (0, 0, 0.5), (1.45, 0.06, 1.0), M["paper"], parent=nb, bevel=0.015, name="nb_page")
+prim("cube", (0, 0.05, 0.5), (1.5, 0.05, 1.05), M["hoodie2"], parent=nb, bevel=0.015, name="nb_cover")
+text("TRY\nAGAIN!", 0.19, (0, -0.045, 0.52), M["red_ink"], parent=nb, extrude=0.005, name="nb_text")
+
+prim("cyl", (0.85, -0.95, 1.6), (0.07, 0.07, 0.9), M["yellow"], rot=(0, math.pi / 2, 0.35), name="pencil")
+
+# ---- the boy
+boy = empty("boy", (-0.5, 0.95, 0))
+BODY_Z = 2.35
+prim("sphere", (0, 0, BODY_Z), (1.75, 1.15, 2.05), M["hoodie"], parent=boy, name="boy_torso")
+prim("sphere", (0, -0.42, 1.95), (1.0, 0.45, 0.6), M["hoodie2"], parent=boy, name="boy_pocket")
+prim("sphere", (0, 0.5, 3.55), (1.3, 0.75, 0.55), M["hoodie2"], parent=boy, name="boy_hood")
+
+head = empty("boy_head", (0, 0, 3.65), parent=boy)
+HZ = 0.65  # head centre height above the pivot
+prim("sphere", (0, 0, HZ), (1.75, 1.6, 1.65), M["skin"], parent=head, name="boy_skull")
+prim("sphere", (0, 0.16, HZ + 0.3), (1.84, 1.62, 1.35), M["hair"], parent=head, name="boy_hair")
+prim("sphere", (0, -0.12, HZ + 0.72), (0.9, 0.7, 0.55), M["hair"], parent=head, name="boy_fringe")
+prim("sphere", (-0.9, 0.02, HZ - 0.05), (0.34, 0.26, 0.42), M["skin"], parent=head, name="boy_ear")
+prim("sphere", (0.9, 0.02, HZ - 0.05), (0.34, 0.26, 0.42), M["skin"], parent=head, name="boy_ear")
+prim("sphere", (0, -0.78, HZ - 0.12), (0.2, 0.22, 0.2), M["skin"], parent=head, name="boy_nose")
+eyes = []
+for sx in (-1, 1):
+    ew = prim("sphere", (sx * 0.3, -0.7, HZ + 0.1), (0.42, 0.26, 0.5), M["white"], parent=head, name="boy_eye")
+    prim("sphere", (sx * 0.3, -0.83, HZ + 0.08), (0.21, 0.12, 0.25), M["black"], parent=head, name="boy_pupil")
+    prim("sphere", (sx * 0.34, -0.88, HZ + 0.15), (0.07, 0.04, 0.08), M["glow_w"], parent=head, name="boy_shine")
+    eyes.append(ew)
+brows = []
+for sx in (-1, 1):
+    b = prim("cube", (sx * 0.32, -0.76, HZ + 0.46), (0.4, 0.06, 0.09), M["brow"], parent=head, bevel=0.02, name="boy_brow")
+    b.rotation_euler = (0, sx * 0.0, sx * 0.4)           # worried: inner ends up
+    brows.append((b, sx))
+mouth = prim("sphere", (0, -0.78, HZ - 0.48), (0.3, 0.1, 0.1), M["mouth"], parent=head, name="boy_mouth")
+sweat = prim("sphere", (0.72, -0.5, HZ + 0.55), (0.14, 0.12, 0.22), M["cyan"], parent=head, name="sweat")
+
+# arms: pivot at the shoulder, hanging along -Z (rotating about X swings it toward the camera)
+def make_arm(parent, side, z, mat_arm, mat_hand, length=1.5, radius=0.2, prefix="arm"):
+    piv = empty(prefix + "_pivot", (side * 0.98, 0, z), (-1.0, 0, 0), parent=parent)
+    prim("cyl", (0, 0, -length / 2), (radius * 2, radius * 2, length), mat_arm, parent=piv, name=prefix)
+    prim("sphere", (0, 0, -length - 0.02), (radius * 2.3, radius * 2.3, radius * 2.3), mat_hand, parent=piv, name=prefix + "_hand")
+    return piv
+
+
+boy_arm_l = make_arm(boy, -1, 3.1, M["hoodie"], M["skin"], prefix="boy_arm")
+boy_arm_r = make_arm(boy, 1, 3.1, M["hoodie"], M["skin"], prefix="boy_arm")
+
+# ---- the robot
+robot = empty("robot", (1.85, 0.15, 0))
+prim("cyl", (-0.4, 0, 0.5), (0.42, 0.42, 1.0), M["dark"], parent=robot, name="rob_leg")
+prim("cyl", (0.4, 0, 0.5), (0.42, 0.42, 1.0), M["dark"], parent=robot, name="rob_leg")
+prim("cube", (-0.4, -0.18, 0.14), (0.62, 0.95, 0.28), M["silver"], parent=robot, bevel=0.08, name="rob_foot")
+prim("cube", (0.4, -0.18, 0.14), (0.62, 0.95, 0.28), M["silver"], parent=robot, bevel=0.08, name="rob_foot")
+prim("cube", (0, 0, 1.95), (1.45, 1.05, 1.6), M["silver"], parent=robot, bevel=0.22, name="rob_torso")
+prim("cube", (0, -0.55, 1.95), (0.85, 0.06, 0.85), M["dark"], parent=robot, bevel=0.1, name="rob_chest_plate")
+logo = text("HC", 0.46, (0, -0.6, 1.95), M["cyan"], parent=robot, extrude=0.03, name="rob_logo")
+prim("cyl", (0, 0, 2.85), (0.4, 0.4, 0.22), M["dark"], parent=robot, name="rob_neck")
+
+rhead = empty("rob_head", (0, 0, 3.0), parent=robot)
+prim("cube", (0, 0, 0.55), (1.75, 1.35, 1.25), M["silver"], parent=rhead, bevel=0.3, name="rob_skull")
+prim("cube", (0, -0.62, 0.58), (1.4, 0.12, 0.85), M["dark"], parent=rhead, bevel=0.14, name="rob_face")
+reyes = []
+for sx in (-1, 1):
+    e = prim("sphere", (sx * 0.37, -0.72, 0.68), (0.3, 0.08, 0.3), M["cyan"], parent=rhead, name="rob_eye")
+    reyes.append(e)
+rmouth = prim("cube", (0, -0.72, 0.30), (0.55, 0.05, 0.07), M["cyan"], parent=rhead, bevel=0.02, name="rob_mouth")
+prim("cyl", (0, 0, 1.3), (0.07, 0.07, 0.38), M["silver"], parent=rhead, name="rob_antenna")
+ant = prim("sphere", (0, 0, 1.56), (0.22, 0.22, 0.22), M["gold"], parent=rhead, name="rob_bulb")
+for sx in (-1, 1):
+    prim("cyl", (sx * 0.92, 0, 0.55), (0.26, 0.26, 0.3), M["dark"], parent=rhead,
+         rot=(0, math.pi / 2, 0), name="rob_ear")
+
+rob_arm_l = make_arm(robot, -1, 2.55, M["silver"], M["dark"], length=1.35, radius=0.16, prefix="rob_arm")
+rob_arm_r = make_arm(robot, 1, 2.55, M["silver"], M["dark"], length=1.35, radius=0.16, prefix="rob_arm")
+rob_arm_l.location = (-0.98, 0, 2.55)
+rob_arm_r.location = (0.98, 0, 2.55)
+
+# ================================================================ animation
+# --- boy struggles (0 - 20 s)
+ARMS_DOWN = (-1.0, 0, 0)
+key(boy_arm_l, 1, rot=ARMS_DOWN)
+key(boy_arm_r, 1, rot=ARMS_DOWN)
+key(head, 1, rot=(0.12, 0, 0))
+# head shakes and tilts: "I can't do this"
+wiggle(head, 2, 0.16, 1.5, 0.5, 18.5, (0.12, 0, 0))
+# right hand taps the desk
+wiggle(boy_arm_r, 0, 0.14, 0.7, 0.5, 8.0, (-1.0, 0, 0))
+wiggle(boy_arm_r, 0, 0.14, 0.7, 10.0, 18.5, (-1.0, 0, 0))
+# left hand scratches the head (8 - 13 s)
+key(boy_arm_l, sec(7.6), rot=ARMS_DOWN)
+key(boy_arm_l, sec(8.6), rot=(-2.55, 0, -0.45))
+wiggle(boy_arm_l, 2, 0.16, 0.5, 8.6, 12.4, (-2.55, 0, -0.45))
+key(boy_arm_l, sec(13.2), rot=(-2.55, 0, -0.45))
+key(boy_arm_l, sec(14.2), rot=ARMS_DOWN)
+# head drops in defeat at "I give up"
+key(head, sec(14.0), rot=(0.12, 0, 0))
+key(head, sec(15.0), rot=(0.55, 0, 0.0))
+key(head, sec(19.0), rot=(0.55, 0, 0.0))
+# robot arrives: boy looks up, then cheers up
+key(head, sec(21.0), rot=(-0.12, 0.0, -0.12))
+key(head, sec(23.5), rot=(-0.05, 0, -0.18))
+key(head, sec(26.0), rot=(0.0, 0, -0.1))
+wiggle(head, 1, 0.05, 1.6, 27.0, 46.0, (0.0, 0, -0.1))
+# sweat drop falls while worried
+for i, t in enumerate(range(2, 19, 3)):
+    key(sweat, sec(t), loc=(0.72, -0.5, HZ + 0.55), scl=(0.14, 0.12, 0.22))
+    key(sweat, sec(t + 1.6), loc=(0.78, -0.55, HZ - 0.3), scl=(0.14, 0.12, 0.22))
+    key(sweat, sec(t + 1.9), loc=(0.78, -0.55, HZ - 0.3), scl=TINY)
+    key(sweat, sec(t + 2.0), loc=(0.72, -0.5, HZ + 0.55), scl=TINY)
+key(sweat, sec(20.0), scl=TINY)
+key(sweat, sec(46.0), scl=TINY)
+
+# brows: worried -> happy at 21 s
+for b, sx in brows:
+    key(b, 1, rot=(0, 0, sx * 0.4))
+    key(b, sec(20.8), rot=(0, 0, sx * 0.4))
+    key(b, sec(21.8), rot=(0, 0, sx * -0.15))
+    key(b, sec(55), rot=(0, 0, sx * -0.15))
+
+# robot waves hello while the boy's arms come up
+key(boy_arm_r, sec(18.6), rot=ARMS_DOWN)
+key(boy_arm_r, sec(19.6), rot=ARMS_DOWN)
+key(boy_arm_r, sec(26.0), rot=ARMS_DOWN)
+key(boy_arm_r, sec(26.8), rot=(-2.7, 0, 0.55))
+wiggle(boy_arm_r, 2, 0.25, 0.6, 26.8, 28.4, (-2.7, 0, 0.55))       # excited wave
+key(boy_arm_r, sec(29.0), rot=ARMS_DOWN)
+key(boy_arm_r, sec(43.9), rot=ARMS_DOWN)
+key(boy_arm_r, sec(44.6), rot=(-2.7, 0, 0.55))                      # "wow!"
+wiggle(boy_arm_r, 2, 0.25, 0.6, 44.6, 46.2, (-2.7, 0, 0.55))
+key(boy_arm_r, sec(46.8), rot=ARMS_DOWN)
+
+# blinking
+for t in [2.2, 5.1, 9.0, 12.4, 16.1, 21.0, 24.6, 30.2, 34.0, 38.4, 42.3, 47.0, 51.0]:
+    for e in eyes:
+        s = tuple(e.scale)
+        key(e, sec(t) - 2, scl=s)
+        key(e, sec(t), scl=(s[0], s[1], s[2] * 0.08))
+        key(e, sec(t) + 2, scl=s)
+    for e in reyes:
+        s = tuple(e.scale)
+        key(e, sec(t) - 2, scl=s)
+        key(e, sec(t), scl=(s[0], s[1], s[2] * 0.1))
+        key(e, sec(t) + 2, scl=s)
+
+# --- robot enters (18.8 - 20.8 s) with hops, then waves
+R_FINAL = (1.85, 0.15, 0.0)
+key(robot, 1, loc=(7.5, 0.15, 0.0))
+key(robot, sec(18.7), loc=(7.5, 0.15, 0.0))
+steps = 5
+for i in range(1, steps + 1):
+    t0 = 18.8 + (i - 1) * (2.0 / steps)
+    t1 = 18.8 + i * (2.0 / steps)
+    x1 = 7.5 + (R_FINAL[0] - 7.5) * i / steps
+    key(robot, sec((t0 + t1) / 2), loc=(7.5 + (R_FINAL[0] - 7.5) * (i - 0.5) / steps, 0.15, 0.35))
+    key(robot, sec(t1), loc=(x1, 0.15, 0.0))
+key(robot, sec(55), loc=R_FINAL)
+# gentle idle bounce
+for t in range(22, 54, 2):
+    key(rhead, sec(t), rot=(0, 0, 0.05))
+    key(rhead, sec(t + 1), rot=(0, 0, -0.05))
+key(rhead, sec(18.8), rot=(0, 0, 0))
+key(rhead, 1, rot=(0, 0, 0))
+# antenna pulse
+for t in range(19, 55, 1):
+    s = 0.22 + (0.06 if t % 2 else 0.0)
+    key(ant, sec(t), scl=(s, s, s))
+
+ARM_DOWN_R = (-0.25, 0, 0)
+key(rob_arm_l, 1, rot=(-0.05, 0, -0.18))
+key(rob_arm_r, 1, rot=(-0.05, 0, 0.18))
+key(rob_arm_r, sec(20.6), rot=(-0.05, 0, 0.18))
+key(rob_arm_r, sec(21.2), rot=(-0.4, 0, 2.5))                      # wave
+wiggle(rob_arm_r, 2, 0.3, 0.55, 21.2, 24.2, (-0.4, 0, 2.5))
+key(rob_arm_r, sec(25.0), rot=(-0.05, 0, 0.18))
+# presenting gestures: point up at the cards (31 - 45 s)
+key(rob_arm_l, sec(28.0), rot=(-0.05, 0, -0.18))
+key(rob_arm_l, sec(29.0), rot=(-1.0, 0, -0.6))
+key(rob_arm_l, sec(31.0), rot=(-2.7, 0, -0.55))
+wiggle(rob_arm_l, 0, 0.18, 1.2, 31.0, 45.0, (-2.7, 0, -0.55))
+key(rob_arm_l, sec(46.5), rot=(-2.7, 0, -0.55))
+key(rob_arm_l, sec(47.5), rot=(-0.05, 0, -0.18))
+
+# --- mouths follow the dialogue timing
+def talk(mesh, speaker, closed, opened):
+    for d in DIALOGUE:
+        if d["speaker"] != speaker:
+            continue
+        f0, f1 = sec(d["start"]), sec(d["end"])
+        key(mesh, f0 - 1, scl=closed)
+        k, is_open = f0, True
+        while k < f1:
+            key(mesh, k, scl=opened if is_open else closed)
+            is_open = not is_open
+            k += 3
+        key(mesh, f1, scl=closed)
+
+
+mouth_closed = (0.3, 0.1, 0.07)
+mouth_open = (0.34, 0.1, 0.24)
+key(mouth, 1, scl=mouth_closed)
+talk(mouth, "boy", mouth_closed, mouth_open)
+rm_closed = (0.55, 0.05, 0.05)
+rm_open = (0.5, 0.05, 0.24)
+key(rmouth, 1, scl=rm_closed)
+talk(rmouth, "robot", rm_closed, rm_open)
+key(mouth, sec(55), scl=mouth_closed)
+key(rmouth, sec(55), scl=rm_closed)
+
+# --- speech bubbles
+def bubble(d):
+    if not d.get("text"):
+        return
+    lines = d["text"].count("\n") + 1
+    longest = max(len(s) for s in d["text"].split("\n"))
+    size = 0.46
+    w = max(2.8, longest * size * 0.58 + 0.9)
+    h = lines * size * 1.2 + 0.6
+    spk_x = -0.6 if d["speaker"] == "boy" else 1.85
+    x = max(-3.2 + w / 2 + 0.1, min(3.2 - w / 2 - 0.1, spk_x * 0.8))
+    z = 6.6 + (lines - 1) * 0.25
+    g = empty("bubble_" + d["id"], (x, -1.2, z))
+    prim("cube", (0, 0, 0), (w, 0.12, h), M["bubble"], parent=g, bevel=min(0.3, h * 0.3), name="bubble_panel")
+    tail_x = (spk_x - x) * 0.6
+    prim("cube", (tail_x, 0, -h / 2 - 0.05), (0.5, 0.12, 0.5), M["bubble"], parent=g,
+         rot=(0, math.pi / 4, 0), smooth=False, name="bubble_tail")
+    inkm = M["ink"]
+    text(d["text"], size, (0, -0.1, 0.0), inkm, parent=g, extrude=0.01, name="bubble_text")
+    pop(g, d["start"] - 0.05, d["end"] + 0.5, big=(1, 1, 1))
+
+
+for d in DIALOGUE:
+    bubble(d)
+
+# --- the three feature cards
+def card(index, title, t_in, color):
+    zc = 9.35 - index * 1.75
+    g = empty("card%d" % index, (0, -1.3, zc))
+    prim("cube", (0, 0, 0), (5.6, 0.18, 1.45), M["card"], parent=g, bevel=0.3, name="card_panel")
+    prim("cube", (-2.55, -0.1, 0), (0.14, 0.06, 1.0), color, parent=g, name="card_bar")
+    text(title, 0.35, (0.15, -0.14, 0.0), M["glow_w"], parent=g, extrude=0.02, name="card_text")
+    pop(g, t_in, 44.0, big=(1, 1, 1))
+
+
+card(0, "USEFUL ONLINE\nCALCULATORS", 31.2, M["cyan"])
+card(1, "DIFFERENT CALCULATION\nCATEGORIES", 35.9, M["violet"])
+card(2, "QUICK RESULTS +\nSTEP-BY-STEP HELP", 40.5, M["green"])
+
+# --- sparkle burst around the laptop when the answer appears
+for i in range(26):
+    ang = random.uniform(0, math.tau)
+    dist = random.uniform(0.8, 2.4)
+    s = random.uniform(0.08, 0.2)
+    sp = prim("sphere", (0, 0, 0), (s, s, s), random.choice([M["gold"], M["green"], M["cyan"], M["violet"]]),
+              name="sparkle")
+    x0, y0, z0 = -2.15, -0.9, 2.5
+    key(sp, 1, loc=(x0, y0, z0), scl=TINY)
+    key(sp, sec(T_ANS_IN), loc=(x0, y0, z0), scl=TINY)
+    key(sp, sec(T_ANS_IN) + 4, loc=(x0, y0, z0), scl=(s, s, s))
+    key(sp, sec(T_ANS_IN) + 30, loc=(x0 + math.cos(ang) * dist, y0 - 0.2, z0 + math.sin(ang) * dist), scl=(s * 0.8,) * 3)
+    key(sp, sec(T_ANS_IN) + 50, loc=(x0 + math.cos(ang) * dist * 1.1, y0 - 0.2, z0 + math.sin(ang) * dist - 0.6), scl=TINY)
+
+# --- end card (46.6 s -> end)
+T_END = 46.6
+for ch in (boy, robot):
+    key(ch, sec(T_END) - 1, scl=(1, 1, 1))
+    key(ch, sec(T_END) + 9, scl=TINY)
+for o in (desk, laptop, nb):
+    key(o, sec(T_END) - 1, scl=(1, 1, 1))
+    key(o, sec(T_END) + 9, scl=TINY)
+for o in list(bpy.data.objects):
+    if o.name.startswith("pencil"):
+        s0 = tuple(o.scale)
+        key(o, sec(T_END) - 1, scl=s0)
+        key(o, sec(T_END) + 9, scl=TINY)
+
+end = empty("endcard", (0, -1.0, 5.4))
+ring = prim("torus", (0, 0, 2.0), (1.9, 1.9, 1.9), M["cyan"], parent=end, rot=(math.pi / 2, 0, 0), name="end_ring")
+ring.modifiers.new("solid", "SOLIDIFY")
+ring2 = prim("torus", (0, 0, 2.0), (2.35, 2.35, 2.35), M["violet"], parent=end, rot=(math.pi / 2, 0, 0), name="end_ring2")
+hc = text("HC", 1.05, (0, -0.1, 2.0), M["glow_w"], parent=end, extrude=0.06, name="end_hc")
+t1 = text("HUMPY", 1.1, (0, -0.1, 0.4), M["cyan"], parent=end, extrude=0.08, name="end_humpy")
+t2 = text("CALCULATOR", 0.62, (0, -0.1, -0.4), M["glow_w"], parent=end, extrude=0.05, name="end_calc")
+t3 = text(SITE, 0.36, (0, -0.1, -1.15), M["gold"], parent=end, extrude=0.02, name="end_url")
+t4 = text("COMPUTE SMARTER. EVERY DAY.", 0.24, (0, -0.1, -1.7), M["violet"], parent=end, extrude=0.02, name="end_tag")
+pop(end, T_END + 0.2, None, big=(1, 1, 1))
+for r_, spin in ((ring, 1.0), (ring2, -1.0)):
+    r0 = tuple(r_.rotation_euler)
+    key(r_, 1, rot=r0)
+    key(r_, TOTAL_FRAMES, rot=(r0[0], r0[1] + spin * math.tau, r0[2]))
+for i, t_ in enumerate((t1, t2, t3, t4)):
+    base = tuple(t_.scale)
+    key(t_, 1, scl=TINY)
+    key(t_, sec(T_END + 0.4 + i * 0.35), scl=TINY)
+    key(t_, sec(T_END + 0.4 + i * 0.35) + 6, scl=tuple(v * 1.12 for v in base))
+    key(t_, sec(T_END + 0.4 + i * 0.35) + 11, scl=base)
+# URL pulse at the end
+for t in range(50, 55):
+    key(t3, sec(t), scl=(1, 1, 1))
+    key(t3, sec(t + 0.5), scl=(1.08, 1.08, 1.08))
+
+# ================================================================== lights
+def light(name, kind, loc, rot, energy, color=(1, 1, 1), size=None):
+    ld = bpy.data.lights.new(name, kind)
+    ld.energy = energy
+    ld.color = color
+    if size is not None:
+        if kind == "AREA":
+            ld.size = size
+        elif kind == "SUN":
+            ld.angle = size
+    o = link(bpy.data.objects.new(name, ld))
+    o.location = loc
+    o.rotation_euler = rot
+    return o
+
+
+light("key", "SUN", (0, -8, 10), (math.radians(55), 0, math.radians(-18)), 3.2, (1.0, 0.96, 0.9), 0.15)
+light("fill", "AREA", (-6, -7, 5), (math.radians(90), 0, math.radians(-40)), 900, (0.6, 0.75, 1.0), 6)
+light("rim", "AREA", (6, 2, 6), (math.radians(80), 0, math.radians(120)), 700, (0.4, 0.9, 1.0), 4)
+light("front", "AREA", (0, -9, 4), (math.radians(90), 0, 0), 500, (1, 1, 1), 8)
+
+# ================================================================== camera
+cam_data = bpy.data.cameras.new("cam")
+cam_data.lens = 35
+cam_data.sensor_fit = "VERTICAL"
+cam_data.sensor_height = 36
+cam = link(bpy.data.objects.new("camera", cam_data))
+cam.rotation_euler = (math.pi / 2, 0, 0)
+scene.camera = cam
+CZ = 5.1
+key(cam, 1, loc=(0, -11.9, CZ))
+key(cam, sec(18.8), loc=(0, -11.5, CZ))
+key(cam, sec(31), loc=(0, -10.9, CZ + 0.15))
+key(cam, sec(46.6), loc=(0, -11.3, CZ))
+key(cam, TOTAL_FRAMES, loc=(0, -10.9, CZ))
+# subtle hand-held shake
+for fr in range(1, TOTAL_FRAMES + 40, 40):
+    key(cam, min(fr, TOTAL_FRAMES), rot=(math.pi / 2 + random.uniform(-0.006, 0.006), 0, random.uniform(-0.006, 0.006)))
+
+# ================================================================== render
+r = scene.render
+r.engine = "CYCLES"
+r.resolution_x = WIDTH
+r.resolution_y = HEIGHT
+r.resolution_percentage = ARGS.scale
+r.fps = FPS
+r.image_settings.file_format = "PNG"
+r.image_settings.color_mode = "RGB"
+r.image_settings.compression = 15
+r.use_overwrite = True
+r.use_file_extension = True
+safe_set(r, "use_persistent_data", True)
+
+cy = scene.cycles
+safe_set(cy, "device", "CPU")
+safe_set(cy, "samples", ARGS.samples)
+safe_set(cy, "use_adaptive_sampling", True)
+safe_set(cy, "adaptive_threshold", 0.03)
+safe_set(cy, "use_denoising", True)
+safe_set(cy, "denoiser", "OPENIMAGEDENOISE")
+safe_set(cy, "denoising_quality", "FAST")
+safe_set(cy, "max_bounces", int(os.environ.get("HC_BOUNCES", "2")))
+safe_set(cy, "diffuse_bounces", 1)
+safe_set(cy, "glossy_bounces", 2)
+safe_set(cy, "transmission_bounces", 0)
+safe_set(cy, "volume_bounces", 0)
+safe_set(cy, "transparent_max_bounces", 2)
+safe_set(cy, "caustics_reflective", False)
+safe_set(cy, "caustics_refractive", False)
+safe_set(cy, "sample_clamp_indirect", 6.0)
+safe_set(scene.view_settings, "view_transform", "Standard")
+
+if ARGS.stills:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for fr in [int(x) for x in ARGS.stills.split(",") if x.strip()]:
+        scene.frame_set(fr)
+        r.filepath = str(OUT / ("still_%04d.png" % fr))
+        bpy.ops.render.render(write_still=True)
+        print("STILL DONE", fr)
 else:
-    scene.render.engine = "BLENDER_WORKBENCH"
-
-# Keep Eevee settings compatible across Blender versions.
-if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
-    scene.eevee.taa_render_samples = 16
-
-scene.render.resolution_x = 1080
-scene.render.resolution_y = 1920
-scene.render.resolution_percentage = 100
-scene.render.fps = FPS
-scene.frame_start = 1
-scene.frame_end = END
-scene.render.image_settings.file_format = "PNG"
-scene.render.image_settings.color_mode = "RGB"
-scene.render.image_settings.color_depth = "8"
-scene.render.use_file_extension = True
-scene.render.filepath = str((FRAMES / "frame_").resolve())
-
-if scene.world is None:
-    scene.world = bpy.data.worlds.new("Humpy Calculator World")
-scene.world.color = (0.035, 0.045, 0.085)
-
-scene.view_settings.view_transform = "Standard"
-try:
-    scene.view_settings.look = "Medium High Contrast"
-except (TypeError, AttributeError):
-    pass
-scene.view_settings.exposure = 0
-scene.view_settings.gamma = 1
-
-# Materials and helpers.
-def mat(name, color, metallic=0.0, rough=0.55, emission=0.0):
-    material = bpy.data.materials.new(name)
-    material.diffuse_color = (*color, 1)
-    material.use_nodes = True
-    bs = material.node_tree.nodes.get("Principled BSDF")
-    if bs:
-        bs.inputs["Base Color"].default_value = (*color, 1)
-        bs.inputs["Metallic"].default_value = metallic
-        bs.inputs["Roughness"].default_value = rough
-        emission_color = bs.inputs.get("Emission Color")
-        if emission_color:
-            emission_color.default_value = (*color, 1)
-        emission_strength = bs.inputs.get("Emission Strength")
-        if emission_strength:
-            emission_strength.default_value = emission
-    return material
-
-
-def assign(obj, material):
-    obj.data.materials.append(material)
-    return obj
-
-
-def cube(name, loc, scale, material, bevel=0.12):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
-    obj = bpy.context.object
-    obj.name = name
-    obj.dimensions = scale
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    if bevel:
-        modifier = obj.modifiers.new("Soft cartoon edges", "BEVEL")
-        modifier.width = bevel
-        modifier.segments = 3
-        obj.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
-    return assign(obj, material)
-
-
-def uv(name, loc, scale, material):
-    bpy.ops.mesh.primitive_uv_sphere_add(
-        segments=24, ring_count=16, location=loc
-    )
-    obj = bpy.context.object
-    obj.name = name
-    obj.scale = scale
-    bpy.ops.object.shade_smooth()
-    return assign(obj, material)
-
-
-def cylinder(name, loc, radius, depth, material, rotation=(0, 0, 0)):
-    bpy.ops.mesh.primitive_cylinder_add(
-        vertices=32, radius=radius, depth=depth,
-        location=loc, rotation=rotation
-    )
-    obj = bpy.context.object
-    obj.name = name
-    obj.modifiers.new("Rounded edges", "BEVEL").width = 0.06
-    obj.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
-    return assign(obj, material)
-
-
-def text_obj(body, loc, size, material, name=None):
-    curve = bpy.data.curves.new(name or body, "FONT")
-    curve.body = body
-    curve.size = size
-    curve.extrude = 0.006
-    curve.align_x = "CENTER"
-    curve.align_y = "CENTER"
-    obj = bpy.data.objects.new(name or body, curve)
-    scene.collection.objects.link(obj)
-    obj.location = loc
-    obj.rotation_euler = (math.radians(90), 0, 0)
-    obj.data.materials.append(material)
-    return obj
-
-
-def key_loc(obj, frame, loc):
-    obj.location = loc
-    obj.keyframe_insert(data_path="location", frame=frame)
-
-
-def key_scale(obj, frame, scale):
-    obj.scale = scale
-    obj.keyframe_insert(data_path="scale", frame=frame)
-
-
-def show_between(obj, start, end):
-    key_scale(obj, max(1, start - 1), (0.001, 0.001, 0.001))
-    key_scale(obj, start, (1, 1, 1))
-    key_scale(obj, end, (1, 1, 1))
-    key_scale(obj, min(END, end + 1), (0.001, 0.001, 0.001))
-
-
-# Palette.
-navy = mat("Deep midnight blue", (0.018, 0.035, 0.09))
-blue = mat("Humpy electric blue", (0.04, 0.28, 0.95), 0.15, emission=0.25)
-cyan = mat("Bright cyan", (0.05, 0.8, 1.0), 0.1, emission=0.35)
-white = mat("Warm white", (0.92, 0.96, 1.0), rough=0.35)
-skin = mat("Warm skin", (0.72, 0.39, 0.22))
-hair = mat("Dark hair", (0.045, 0.025, 0.02))
-shirt = mat("Boy blue hoodie", (0.06, 0.22, 0.62))
-pants = mat("Dark trousers", (0.035, 0.055, 0.12))
-metal = mat("Robot pearl silver", (0.55, 0.68, 0.78), 0.72, 0.25)
-dark = mat("Robot joints", (0.045, 0.08, 0.13), 0.45)
-green = mat("Success green", (0.1, 0.9, 0.48), emission=0.3)
-yellow = mat("Warm desk light", (1.0, 0.55, 0.08), emission=0.2)
-
-# Background and floor.
-cube("Studio backdrop", (0, 2, 4.5), (14, 0.5, 12), navy, 0.2)
-floor_material = mat("Floor blue", (0.035, 0.065, 0.14))
-cube("Floor", (0, 0, -0.22), (14, 14, 0.4), floor_material, 0.1)
-
-# Desk.
-desk_material = mat("Desk oak", (0.38, 0.19, 0.09))
-cube("Study desk top", (0, -0.2, 1.75), (5.7, 2.0, 0.22), desk_material, 0.12)
-for x in (-2.45, 2.45):
-    cube("Desk leg", (x, 0.35, 0.85), (0.18, 0.18, 1.7), dark, 0.04)
-
-# Laptop, notebook and pencil.
-cube("Laptop base", (0.2, -0.45, 1.91), (1.7, 1.0, 0.10), dark, 0.06)
-cube("Laptop screen", (0.2, 0.02, 2.48), (1.7, 0.10, 1.05), dark, 0.07)
-cube("Laptop display", (0.2, -0.04, 2.48), (1.48, 0.025, 0.83), blue, 0.025)
-text_obj("x + 18 = 42", (0.2, -0.065, 2.48), 0.19, white, "Laptop equation")
-cube("Notebook", (-1.65, -0.35, 1.91), (1.15, 0.82, 0.055), white, 0.03)
-text_obj("TRY AGAIN!", (-1.65, -0.79, 1.96), 0.14, blue, "Notebook writing")
-cylinder("Pencil", (1.65, -0.45, 1.98), 0.035, 0.9, yellow, (0, math.radians(90), 0))
-
-# Boy character.
-boy_parts = [
-    uv("Boy head", (-1.35, -1.25, 3.2), (0.52, 0.45, 0.58), skin),
-    uv("Boy hair", (-1.35, -1.22, 3.58), (0.54, 0.46, 0.28), hair),
-    uv("Boy body", (-1.35, -1.2, 2.45), (0.55, 0.42, 0.72), shirt),
-    uv("Boy left eye", (-1.53, -1.67, 3.25), (0.055, 0.035, 0.07), dark),
-    uv("Boy right eye", (-1.17, -1.67, 3.25), (0.055, 0.035, 0.07), dark),
-    uv("Boy nose", (-1.35, -1.69, 3.12), (0.07, 0.05, 0.08), skin),
-]
-arm1 = cylinder("Boy left arm", (-1.85, -1.12, 2.08), 0.14, 0.85, skin, (0, math.radians(65), 0))
-arm2 = cylinder("Boy right arm", (-0.85, -1.12, 2.08), 0.14, 0.85, skin, (0, math.radians(-65), 0))
-boy_parts.extend([arm1, arm2])
-for part in boy_parts:
-    part["character"] = "boy"
-
-# Robot character.
-robot_parts = [
-    uv("Robot torso", (3.7, -1.0, 2.65), (0.55, 0.42, 0.72), metal),
-    cube("Robot chest screen", (3.7, -1.43, 2.72), (0.58, 0.06, 0.38), dark, 0.08),
-    text_obj("HC", (3.7, -1.48, 2.72), 0.20, cyan, "Robot chest logo"),
-    cylinder("Robot neck", (3.7, -1.0, 3.38), 0.16, 0.2, dark),
-    uv("Robot head", (3.7, -1.0, 3.85), (0.62, 0.46, 0.48), metal),
-    cube("Robot face panel", (3.7, -1.43, 3.83), (0.78, 0.07, 0.32), dark, 0.13),
-    uv("Robot left eye", (3.48, -1.49, 3.85), (0.08, 0.035, 0.08), cyan),
-    uv("Robot right eye", (3.92, -1.49, 3.85), (0.08, 0.035, 0.08), cyan),
-    cylinder("Robot antenna", (3.7, -1.0, 4.42), 0.045, 0.35, dark),
-    uv("Robot antenna light", (3.7, -1.0, 4.62), (0.12, 0.12, 0.12), yellow),
-]
-for side in (-1, 1):
-    robot_parts.extend([
-        cylinder("Robot arm", (3.7 + side * 0.72, -1.0, 2.65), 0.13, 0.72, metal, (0, math.radians(90), 0)),
-        uv("Robot hand", (3.7 + side * 1.08, -1.0, 2.65), (0.18, 0.18, 0.18), dark),
-        cylinder("Robot leg", (3.7 + side * 0.28, -1.0, 1.75), 0.16, 0.75, metal),
-        uv("Robot foot", (3.7 + side * 0.28, -1.15, 1.35), (0.28, 0.38, 0.15), dark),
-    ])
-
-# Robot enters from the right and stops beside the student.
-for part in robot_parts:
-    start = part.location.copy()
-    final = (start.x - 2.25, start.y, start.z)
-    key_loc(part, 1, start)
-    key_loc(part, 470, start)
-    key_loc(part, 520, final)
-    key_loc(part, END, final)
-
-# Speech bubble and feature cards.
-bubble = cube("Robot speech panel", (0.55, -2.1, 5.15), (4.6, 0.16, 1.05), blue, 0.22)
-bubble_text = text_obj("LET'S SOLVE IT!", (0.55, -2.21, 5.15), 0.34, white, "Robot speech")
-show_between(bubble, 525, 760)
-show_between(bubble_text, 525, 760)
-
-card1 = cube("Feature card one", (0, -2.0, 5.1), (5.2, 0.16, 0.82), blue, 0.16)
-card1t = text_obj("USEFUL ONLINE CALCULATORS", (0, -2.11, 5.1), 0.25, white, "Feature one")
-card2 = cube("Feature card two", (0, -2.0, 4.0), (5.2, 0.16, 0.82), blue, 0.16)
-card2t = text_obj("DIFFERENT CALCULATION CATEGORIES", (0, -2.11, 4.0), 0.22, white, "Feature two")
-card3 = cube("Feature card three", (0, -2.0, 2.9), (5.2, 0.16, 0.82), blue, 0.16)
-card3t = text_obj("QUICK RESULTS + STEP-BY-STEP HELP", (0, -2.11, 2.9), 0.21, white, "Feature three")
-for obj in (card1, card1t, card2, card2t, card3, card3t):
-    show_between(obj, 780, 1160)
-
-# Final brand card.
-end_panel = cube("End card panel", (0, -2.35, 4.45), (6.3, 0.18, 2.55), blue, 0.3)
-end_logo = text_obj("HUMPY", (0, -2.48, 5.05), 0.68, white, "Humpy logo")
-end_calc = text_obj("CALCULATOR", (0, -2.48, 4.42), 0.44, cyan, "Calculator logo")
-end_url = text_obj("humpycalculator.com", (0, -2.48, 3.82), 0.34, white, "Website address")
-tagline = text_obj("COMPUTE SMARTER. EVERY DAY.", (0, -2.48, 3.25), 0.19, white, "Tagline")
-for obj in (end_panel, end_logo, end_calc, end_url, tagline):
-    show_between(obj, 1165, END)
-
-# Floating mathematical symbols.
-for i, (x, z) in enumerate([(-3.0, 5.5), (3.0, 5.9), (-2.8, 4.2), (2.8, 3.7)]):
-    obj = text_obj("+", (x, -1.9, z), 0.6, cyan, f"Floating plus {i}")
-    key_loc(obj, 1, (x, -1.9, z - 0.2))
-    key_loc(obj, END, (x, -1.9, z + 0.35))
-
-# Lighting.
-def area(name, loc, power, color, size, target):
-    bpy.ops.object.light_add(type="AREA", location=loc)
-    light = bpy.context.object
-    light.name = name
-    light.data.energy = power
-    light.data.color = color
-    light.data.shape = "DISK"
-    light.data.size = size
-    light.rotation_euler = (Vector(target) - light.location).to_track_quat("-Z", "Y").to_euler()
-    return light
-
-area("Key softbox", (0, -8, 8), 1700, (0.72, 0.83, 1.0), 7, (0, 0, 3))
-area("Blue rim", (5, 1, 6), 1300, (0.12, 0.35, 1.0), 5, (0, 0, 3))
-area("Warm fill", (-5, -3, 4), 900, (1.0, 0.58, 0.3), 4, (0, 0, 2.5))
-
-# Portrait camera.
-bpy.ops.object.camera_add(location=(0, -17, 5.1))
-cam = bpy.context.object
-cam.name = "Portrait camera"
-target = Vector((0, -0.2, 3.35))
-cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
-cam.data.lens = 45
-scene.camera = cam
-
-# Opening headline and answer graphic.
-headline = text_obj("STUCK ON A CALCULATION?", (0, -2.2, 6.25), 0.32, white, "Opening headline")
-show_between(headline, 1, 450)
-answer = text_obj("24", (0, -2.25, 5.95), 0.7, green, "Answer graphic")
-show_between(answer, 900, 1120)
-
-for frame, label in [
-    (1, "Boy struggles"),
-    (470, "Robot enters"),
-    (525, "Robot speaks"),
-    (780, "Feature showcase"),
-    (1165, "Website end card"),
-]:
-    scene.timeline_markers.new(label, frame=frame)
-
-# Smooth interpolation where the Blender version exposes F-curves.
-for obj in scene.objects:
-    anim = obj.animation_data
-    if not anim or not anim.action:
-        continue
-    action = anim.action
-    try:
-        for layer in action.layers:
-            for strip in layer.strips:
-                if strip.type == "KEYFRAME":
-                    for channelbag in strip.channelbags:
-                        for fcurve in channelbag.fcurves:
-                            for key in fcurve.keyframe_points:
-                                key.interpolation = "BEZIER"
-    except (AttributeError, TypeError, RuntimeError) as exc:
-        print(f"Interpolation adjustment skipped for {obj.name}: {exc}")
-
-# Save the editable Blender project, then render the PNG sequence.
-scene.camera = cam
-scene.frame_set(1)
-project_path = OUT / "humpycalculator_intro_project.blend"
-bpy.ops.wm.save_as_mainfile(filepath=str(project_path.resolve()))
-
-print("HUMPY CALCULATOR INTRO")
-print("Blender:", bpy.app.version_string)
-print("Project:", project_path.resolve())
-print("Camera:", scene.camera.name if scene.camera else "MISSING")
-print("Frames:", END)
-print("PNG output:", FRAMES.resolve())
-
-if scene.camera is None:
-    raise RuntimeError("Cannot render: active scene camera is missing.")
-
-bpy.ops.render.render(animation=True)
-print("BLENDER RENDER COMPLETED")
-
-OUT.mkdir(parents=True, exist_ok=True)
-
-FPS = 25
-DURATION = 55
-END = FPS * DURATION
-
-# -------------------------------------------------------------------
-# RESET SCENE
-# -------------------------------------------------------------------
-bpy.ops.object.select_all(action="SELECT")
-bpy.ops.object.delete(use_global=False)
-
-scene = bpy.context.scene
-
-# -------------------------------------------------------------------
-# RENDER ENGINE AND OUTPUT SETTINGS
-# -------------------------------------------------------------------
-available_engines = scene.render.bl_rna.properties["engine"].enum_items.keys()
-
-if "BLENDER_EEVEE_NEXT" in available_engines:
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
-elif "BLENDER_EEVEE" in available_engines:
-    scene.render.engine = "BLENDER_EEVEE"
-else:
-    scene.render.engine = "BLENDER_WORKBENCH"
-
-# Blender 5.x Eevee sampling, when the property is available.
-if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
-    scene.eevee.taa_render_samples = 16
-
-scene.render.resolution_x = 1080
-scene.render.resolution_y = 1920
-scene.render.resolution_percentage = 100
-scene.render.fps = FPS
-scene.frame_start = 1
-scene.frame_end = END
-
-# Render PNG frames; GitHub Actions FFmpeg step creates the MP4.
-FRAMES = OUT / "frames"
-FRAMES.mkdir(parents=True, exist_ok=True)
-
-scene.render.image_settings.file_format = "PNG"
-scene.render.image_settings.color_mode = "RGB"
-scene.render.image_settings.color_depth = "8"
-scene.render.use_file_extension = True
-scene.render.filepath = str((FRAMES / "frame_").resolve())
-
-# Set a world background safely.
-if scene.world is None:
-    scene.world = bpy.data.worlds.new("Humpy Calculator World")
-scene.world.color = (0.035, 0.045, 0.085)
-
-# Color management.
-scene.view_settings.view_transform = "Standard"
-try:
-    scene.view_settings.look = "Medium High Contrast"
-except (TypeError, AttributeError):
-    pass
-scene.view_settings.exposure = 0
-scene.view_settings.gamma = 1
-
-# -------------------------------------------------------------------
-# MATERIALS AND HELPERS
-# -------------------------------------------------------------------
-def mat(name, color, metallic=0.0, rough=0.55, emission=0.0):
-    material = bpy.data.materials.new(name)
-    material.diffuse_color = (*color, 1)
-    material.use_nodes = True
-    bs = material.node_tree.nodes.get("Principled BSDF")
-
-    if bs:
-        bs.inputs["Base Color"].default_value = (*color, 1)
-        bs.inputs["Metallic"].default_value = metallic
-        bs.inputs["Roughness"].default_value = rough
-
-        emission_color = bs.inputs.get("Emission Color")
-        if emission_color:
-            emission_color.default_value = (*color, 1)
-
-        emission_strength = bs.inputs.get("Emission Strength")
-        if emission_strength:
-            emission_strength.default_value = emission
-
-    return material
-
-
-def assign(obj, material):
-    obj.data.materials.append(material)
-    return obj
-
-
-def cube(name, loc, scale, material, bevel=0.12):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
-    obj = bpy.context.object
-    obj.name = name
-    obj.dimensions = scale
-    bpy.ops.object.transform_apply(
-        location=False, rotation=False, scale=True
-    )
-
-    if bevel:
-        modifier = obj.modifiers.new("Soft cartoon edges", "BEVEL")
-        modifier.width = bevel
-        modifier.segments = 3
-        obj.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
-
-    return assign(obj, material)
-
-
-def uv(name, loc, scale, material):
-    bpy.ops.mesh.primitive_uv_sphere_add(
-        segments=24, ring_count=16, location=loc
-    )
-    obj = bpy.context.object
-    obj.name = name
-    obj.scale = scale
-    bpy.ops.object.shade_smooth()
-    return assign(obj, material)
-
-
-def cylinder(name, loc, radius, depth, material, rotation=(0, 0, 0)):
-    bpy.ops.mesh.primitive_cylinder_add(
-        vertices=32,
-        radius=radius,
-        depth=depth,
-        location=loc,
-        rotation=rotation
-    )
-    obj = bpy.context.object
-    obj.name = name
-    obj.modifiers.new("Rounded edges", "BEVEL").width = 0.06
-    obj.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
-    return assign(obj, material)
-
-
-def text_obj(body, loc, size, material, name=None):
-    curve = bpy.data.curves.new(name or body, "FONT")
-    curve.body = body
-    curve.size = size
-    curve.extrude = 0.006
-    curve.align_x = "CENTER"
-    curve.align_y = "CENTER"
-
-    obj = bpy.data.objects.new(name or body, curve)
-    scene.collection.objects.link(obj)
-    obj.location = loc
-
-    # Text faces the camera, which is on the negative Y side.
-    obj.rotation_euler = (math.radians(90), 0, 0)
-    obj.data.materials.append(material)
-    return obj
-
-
-def key_loc(obj, frame, loc):
-    obj.location = loc
-    obj.keyframe_insert(data_path="location", frame=frame)
-
-
-def key_scale(obj, frame, scale):
-    obj.scale = scale
-    obj.keyframe_insert(data_path="scale", frame=frame)
-
-
-def show_between(obj, start, end):
-    key_scale(obj, max(1, start - 1), (0.001, 0.001, 0.001))
-    key_scale(obj, start, (1, 1, 1))
-    key_scale(obj, end, (1, 1, 1))
-    key_scale(obj, min(END, end + 1), (0.001, 0.001, 0.001))
-
-
-# -------------------------------------------------------------------
-# COLORS
-# -------------------------------------------------------------------
-navy = mat("Deep midnight blue", (0.018, 0.035, 0.09))
-blue = mat(
-    "Humpy electric blue", (0.04, 0.28, 0.95),
-    metallic=0.15, emission=0.25
-)
-cyan = mat(
-    "Bright cyan", (0.05, 0.8, 1.0),
-    metallic=0.1, emission=0.35
-)
-white = mat("Warm white", (0.92, 0.96, 1.0), rough=0.35)
-skin = mat("Warm skin", (0.72, 0.39, 0.22))
-hair = mat("Dark hair", (0.045, 0.025, 0.02))
-shirt = mat("Boy blue hoodie", (0.06, 0.22, 0.62))
-pants = mat("Dark trousers", (0.035, 0.055, 0.12))
-metal = mat(
-    "Robot pearl silver", (0.55, 0.68, 0.78),
-    metallic=0.72, rough=0.25
-)
-dark = mat("Robot joints", (0.045, 0.08, 0.13), metallic=0.45)
-green = mat("Success green", (0.1, 0.9, 0.48), emission=0.3)
-yellow = mat("Warm desk light", (1.0, 0.55, 0.08), emission=0.2)
-
-# -------------------------------------------------------------------
-# BACKGROUND AND FLOOR
-# -------------------------------------------------------------------
-cube("Studio backdrop", (0, 2, 4.5), (14, 0.5, 12), navy, 0.2)
-floor_material = mat("Floor blue", (0.035, 0.065, 0.14))
-cube("Floor", (0, 0, -0.22), (14, 14, 0.4), floor_material, 0.1)
-
-# -------------------------------------------------------------------
-# DESK
-# -------------------------------------------------------------------
-desk_material = mat("Desk oak", (0.38, 0.19, 0.09))
-cube("Study desk top", (0, -0.2, 1.75), (5.7, 2.0, 0.22), desk_material, 0.12)
-
-for x in (-2.45, 2.45):
-    cube("Desk leg", (x, 0.35, 0.85), (0.18, 0.18, 1.7), dark, 0.04)
-
-# -------------------------------------------------------------------
-# LAPTOP, NOTEBOOK AND PENCIL
-# -------------------------------------------------------------------
-cube("Laptop base", (0.2, -0.45, 1.91), (1.7, 1.0, 0.10), dark, 0.06)
-cube("Laptop screen", (0.2, 0.02, 2.48), (1.7, 0.10, 1.05), dark, 0.07)
-cube("Laptop display", (0.2, -0.04, 2.48), (1.48, 0.025, 0.83), blue, 0.025)
-text_obj("x + 18 = 42", (0.2, -0.065, 2.48), 0.19, white, "Laptop equation")
-
-cube("Notebook", (-1.65, -0.35, 1.91), (1.15, 0.82, 0.055), white, 0.03)
-text_obj("TRY AGAIN!", (-1.65, -0.79, 1.96), 0.14, blue, "Notebook writing")
-cylinder(
-    "Pencil", (1.65, -0.45, 1.98), 0.035, 0.9,
-    yellow, (0, math.radians(90), 0)
-)
-
-# -------------------------------------------------------------------
-# BOY: STYLIZED STUDENT
-# -------------------------------------------------------------------
-boy_parts = [
-    uv("Boy head", (-1.35, -1.25, 3.2), (0.52, 0.45, 0.58), skin),
-    uv("Boy hair", (-1.35, -1.22, 3.58), (0.54, 0.46, 0.28), hair),
-    uv("Boy body", (-1.35, -1.2, 2.45), (0.55, 0.42, 0.72), shirt),
-    uv("Boy left eye", (-1.53, -1.67, 3.25), (0.055, 0.035, 0.07), dark),
-    uv("Boy right eye", (-1.17, -1.67, 3.25), (0.055, 0.035, 0.07), dark),
-    uv("Boy nose", (-1.35, -1.69, 3.12), (0.07, 0.05, 0.08), skin),
-]
-
-arm1 = cylinder(
-    "Boy left arm", (-1.85, -1.12, 2.08), 0.14, 0.85,
-    skin, (0, math.radians(65), 0)
-)
-arm2 = cylinder(
-    "Boy right arm", (-0.85, -1.12, 2.08), 0.14, 0.85,
-    skin, (0, math.radians(-65), 0)
-)
-boy_parts.extend([arm1, arm2])
-
-for part in boy_parts:
-    part["character"] = "boy"
-
-# -------------------------------------------------------------------
-# ROBOT
-# -------------------------------------------------------------------
-robot_parts = [
-    uv("Robot torso", (3.7, -1.0, 2.65), (0.55, 0.42, 0.72), metal),
-    cube("Robot chest screen", (3.7, -1.43, 2.72), (0.58, 0.06, 0.38), dark, 0.08),
-    text_obj("HC", (3.7, -1.48, 2.72), 0.20, cyan, "Robot chest logo"),
-    cylinder("Robot neck", (3.7, -1.0, 3.38), 0.16, 0.2, dark),
-    uv("Robot head", (3.7, -1.0, 3.85), (0.62, 0.46, 0.48), metal),
-    cube("Robot face panel", (3.7, -1.43, 3.83), (0.78, 0.07, 0.32), dark, 0.13),
-    uv("Robot left eye", (3.48, -1.49, 3.85), (0.08, 0.035, 0.08), cyan),
-    uv("Robot right eye", (3.92, -1.49, 3.85), (0.08, 0.035, 0.08), cyan),
-    cylinder("Robot antenna", (3.7, -1.0, 4.42), 0.045, 0.35, dark),
-    uv("Robot antenna light", (3.7, -1.0, 4.62), (0.12, 0.12, 0.12), yellow),
-]
-
-for side in (-1, 1):
-    robot_parts.append(
-        cylinder(
-            "Robot arm", (3.7 + side * 0.72, -1.0, 2.65),
-            0.13, 0.72, metal, (0, math.radians(90), 0)
-        )
-    )
-    robot_parts.append(
-        uv("Robot hand", (3.7 + side * 1.08, -1.0, 2.65), (0.18, 0.18, 0.18), dark)
-    )
-    robot_parts.append(
-        cylinder("Robot leg", (3.7 + side * 0.28, -1.0, 1.75), 0.16, 0.75, metal)
-    )
-    robot_parts.append(
-        uv("Robot foot", (3.7 + side * 0.28, -1.15, 1.35), (0.28, 0.38, 0.15), dark)
-    )
-
-# Move the robot from off-screen right to beside the boy.
-for part in robot_parts:
-    start = part.location.copy()
-    final = (start.x - 2.25, start.y, start.z)
-    key_loc(part, 1, start)
-    key_loc(part, 470, start)
-    key_loc(part, 520, final)
-    key_loc(part, END, final)
-
-# -------------------------------------------------------------------
-# ROBOT SPEECH BUBBLE AND FEATURE CARDS
-# -------------------------------------------------------------------
-bubble = cube("Robot speech panel", (0.55, -2.1, 5.15), (4.6, 0.16, 1.05), blue, 0.22)
-bubble_text = text_obj("LET'S SOLVE IT!", (0.55, -2.21, 5.15), 0.34, white, "Robot speech")
-show_between(bubble, 525, 760)
-show_between(bubble_text, 525, 760)
-
-card1 = cube("Feature card one", (0, -2.0, 5.1), (5.2, 0.16, 0.82), blue, 0.16)
-card1t = text_obj("USEFUL ONLINE CALCULATORS", (0, -2.11, 5.1), 0.25, white, "Feature one")
-
-card2 = cube("Feature card two", (0, -2.0, 4.0), (5.2, 0.16, 0.82), blue, 0.16)
-card2t = text_obj("DIFFERENT CALCULATION CATEGORIES", (0, -2.11, 4.0), 0.22, white, "Feature two")
-
-card3 = cube("Feature card three", (0, -2.0, 2.9), (5.2, 0.16, 0.82), blue, 0.16)
-card3t = text_obj("QUICK RESULTS + STEP-BY-STEP HELP", (0, -2.11, 2.9), 0.21, white, "Feature three")
-
-for obj in (card1, card1t, card2, card2t, card3, card3t):
-    show_between(obj, 780, 1160)
-
-# -------------------------------------------------------------------
-# END CARD
-# -------------------------------------------------------------------
-end_panel = cube("End card panel", (0, -2.35, 4.45), (6.3, 0.18, 2.55), blue, 0.3)
-end_logo = text_obj("HUMPY", (0, -2.48, 5.05), 0.68, white, "Humpy logo")
-end_calc = text_obj("CALCULATOR", (0, -2.48, 4.42), 0.44, cyan, "Calculator logo")
-end_url = text_obj("humpycalculator.com", (0, -2.48, 3.82), 0.34, white, "Website address")
-tagline = text_obj("COMPUTE SMARTER. EVERY DAY.", (0, -2.48, 3.25), 0.19, white, "Tagline")
-
-for obj in (end_panel, end_logo, end_calc, end_url, tagline):
-    show_between(obj, 1165, END)
-
-# -------------------------------------------------------------------
-# FLOATING PLUS SIGNS
-# -------------------------------------------------------------------
-for i, (x, z) in enumerate([
-    (-3.0, 5.5), (3.0, 5.9), (-2.8, 4.2), (2.8, 3.7)
-]):
-    obj = text_obj("+", (x, -1.9, z), 0.6, cyan, f"Floating plus {i}")
-    key_loc(obj, 1, (x, -1.9, z - 0.2))
-    key_loc(obj, END, (x, -1.9, z + 0.35))
-
-# -------------------------------------------------------------------
-# LIGHTING
-# -------------------------------------------------------------------
-def area(name, loc, power, color, size, target):
-    bpy.ops.object.light_add(type="AREA", location=loc)
-    light = bpy.context.object
-    light.name = name
-    light.data.energy = power
-    light.data.color = color
-    light.data.shape = "DISK"
-    light.data.size = size
-    light.rotation_euler = (
-        Vector(target) - light.location
-    ).to_track_quat("-Z", "Y").to_euler()
-    return light
-
-
-area("Key softbox", (0, -8, 8), 1700, (0.72, 0.83, 1.0), 7, (0, 0, 3))
-area("Blue rim", (5, 1, 6), 1300, (0.12, 0.35, 1.0), 5, (0, 0, 3))
-area("Warm fill", (-5, -3, 4), 900, (1.0, 0.58, 0.3), 4, (0, 0, 2.5))
-
-# -------------------------------------------------------------------
-# CAMERA (THIS WAS MISSING FROM THE ACTIVE SCENE IN THE PREVIOUS FILE)
-# -------------------------------------------------------------------
-bpy.ops.object.camera_add(location=(0, -17, 5.1))
-cam = bpy.context.object
-cam.name = "Portrait camera"
-
-target = Vector((0, -0.2, 3.35))
-cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
-cam.data.lens = 45
-scene.camera = cam  # Required: assign the camera to the scene.
-
-# -------------------------------------------------------------------
-# HEADLINE, ANSWER GRAPHIC AND TIMELINE MARKERS
-# -------------------------------------------------------------------
-headline = text_obj(
-    "STUCK ON A CALCULATION?",
-    (0, -2.2, 6.25), 0.32, white, "Opening headline"
-)
-show_between(headline, 1, 450)
-
-answer = text_obj(
-    "24",
-    (0, -2.25, 5.95), 0.7, green, "Answer graphic"
-)
-show_between(answer, 900, 1120)
-
-for frame, label in [
-    (1, "Boy struggles"),
-    (470, "Robot enters"),
-    (525, "Robot speaks"),
-    (780, "Feature showcase"),
-    (1165, "Website end card"),
-]:
-    scene.timeline_markers.new(label, frame=frame)
-
-# -------------------------------------------------------------------
-# SMOOTH ANIMATION INTERPOLATION
-# -------------------------------------------------------------------
-# Blender 5.x Actions may use layered storage. Keep rendering safe if a
-# particular action does not expose editable F-curves through this API.
-for obj in scene.objects:
-    animation_data = obj.animation_data
-    if not animation_data:
-        continue
-
-    action = animation_data.action
-    if action is None:
-        continue
-
-    try:
-        for layer in action.layers:
-            for strip in layer.strips:
-                if strip.type == "KEYFRAME":
-                    for channelbag in strip.channelbags:
-                        for fcurve in channelbag.fcurves:
-                            for key in fcurve.keyframe_points:
-                                key.interpolation = "BEZIER"
-    except (AttributeError, TypeError, RuntimeError) as error:
-        print(
-            "Interpolation adjustment skipped for",
-            obj.name,
-            "because:",
-            error
-        )
-
-# -------------------------------------------------------------------
-# SAVE PROJECT AND RENDER
-# -------------------------------------------------------------------
-scene.camera = cam
-scene.frame_set(1)
-
-project_path = OUT / "humpycalculator_intro_project.blend"
-bpy.ops.wm.save_as_mainfile(filepath=str(project_path.resolve()))
-
-print("======================================")
-print("HUMPY CALCULATOR INTRO AD")
-print("Blender project saved:", project_path.resolve())
-print("Active camera:", scene.camera.name if scene.camera else "MISSING")
-print("Starting PNG frame rendering...")
-print("Total frames:", END)
-print("Output directory:", FRAMES.resolve())
-print("======================================")
-
-if scene.camera is None:
-    raise RuntimeError("Cannot render: active scene camera is missing.")
-
-bpy.ops.render.render(animation=True)
-
-print("======================================")
-print("BLENDER RENDER COMPLETED")
-print("PNG frames saved successfully.")
-print("======================================")
+    FRAMES_DIR.mkdir(parents=True, exist_ok=True)
+    scene.frame_start = ARGS.start
+    scene.frame_end = ARGS.end
+    r.filepath = str(FRAMES_DIR / "frame_")
+    print("Rendering frames %d-%d at %d%% (%d samples)" % (ARGS.start, ARGS.end, ARGS.scale, ARGS.samples))
+    bpy.ops.render.render(animation=True)
+    print("RENDER DONE")
