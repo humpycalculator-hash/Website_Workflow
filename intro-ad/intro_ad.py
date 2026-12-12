@@ -275,7 +275,7 @@ for obj in scene.objects:
                         for key in fc.keyframe_points:
                             key.interpolation = "BEZIER"
 
-)
+
 
 # Render all 1,375 frames as PNG images.
 print("======================================")
