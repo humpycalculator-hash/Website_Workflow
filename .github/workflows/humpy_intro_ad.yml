@@ -1,52 +1,57 @@
-
-name: Humpy Calculator - Intro Advertisement
+name: Humpy Calculator - 3D Intro Advertisement
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "blender/**"
+      - "scripts/**"
+      - ".github/workflows/render-intro-ad.yml"
 
 permissions:
   contents: read
 
 jobs:
-  build-intro-ad:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 45
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
 
     steps:
-      - name: Checkout repository
+      - name: Checkout project
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: "pip"
-          cache-dependency-path: intro-ad/requirements.txt
-
-      - name: Install system dependencies
+      - name: Install Blender and FFmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-dejavu-core espeak-ng
+          sudo apt-get install -y blender ffmpeg
 
-      - name: Install Python dependencies
-        working-directory: intro-ad
+      - name: Install voice generation dependency
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+          python3 -m pip install --user --break-system-packages edge-tts
 
-      - name: Generate introduction advertisement
-        working-directory: intro-ad
-        run: python intro_ad.py
-
-      - name: Verify generated video
+      - name: Generate natural character voices
         run: |
-          test -s intro-ad/output/humpycalculator_intro_1080x1920.mp4
-          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 intro-ad/output/humpycalculator_intro_1080x1920.mp4
+          python3 scripts/generate_voice.py
+          mkdir -p output
 
-      - name: Upload finished video
+      - name: Render 3D animation with Blender
+        run: |
+          blender --background --factory-startup --python blender/intro_ad.py
+
+      - name: Combine animation and dialogue
+        run: |
+          ffmpeg -y -i output/humpycalculator_video_silent.mp4 \
+            -i output/voiceover.mp3 \
+            -map 0:v:0 -map 1:a:0 \
+            -c:v copy -c:a aac -b:a 192k \
+            -af "apad=pad_dur=55,atrim=0:55" \
+            -shortest -movflags +faststart \
+            output/humpycalculator_intro_1080x1920.mp4
+
+      - name: Upload finished advertisement
         uses: actions/upload-artifact@v4
         with:
-          name: humpycalculator-intro-ad
-          path: intro-ad/output/humpycalculator_intro_1080x1920.mp4
+          name: HumpyCalculator-3D-Intro-Ad
+          path: output/humpycalculator_intro_1080x1920.mp4
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
