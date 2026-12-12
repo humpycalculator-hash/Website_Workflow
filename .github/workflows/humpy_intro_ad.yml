@@ -1,12 +1,12 @@
+
 name: Humpy Calculator - 3D Intro Advertisement
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - "blender/**"
-      - "scripts/**"
-      - ".github/workflows/render-intro-ad.yml"
+      - "intro-ad/**"
+      - ".github/workflows/humpy-intro-ad.yml"
 
 permissions:
   contents: read
@@ -31,12 +31,12 @@ jobs:
 
       - name: Generate natural character voices
         run: |
-          python3 scripts/generate_voice.py
+          python3 intro-ad/scripts/generate_voice.py
           mkdir -p output
 
       - name: Render 3D animation with Blender
         run: |
-          blender --background --factory-startup --python blender/intro_ad.py
+          blender --background --factory-startup --python intro-ad/blender/intro_ad.py
 
       - name: Combine animation and dialogue
         run: |
