@@ -1,143 +1,267 @@
-#!/usr/bin/env python3
-"""Original 32-second HumpyCalculator motion-graphics ad. No screenshots needed."""
+import bpy
+import math
+from mathutils import Vector
 from pathlib import Path
-import math, random, shutil, subprocess, wave, struct
-from PIL import Image, ImageDraw, ImageFont
 
-ROOT=Path(__file__).resolve().parent
-OUT=ROOT/"output"; FRAMES=OUT/"frames"
-W,H,FPS,SECONDS=720,1280,24,32
-BLUE=(10,78,202); DEEP=(3,13,38); WHITE=(250,252,255); CYAN=(86,205,255); INK=(12,29,61)
-VOICE=("Still searching for the right calculator? Stop switching between tabs. "
-"Meet Humpy Calculator. Solve mathematics. Explore physics and chemistry. "
-"Work out finance, health, and unit conversions. The tools you need, in one place. "
-"Less searching. More solving. Compute anything. Understand everything. Visit HumpyCalculator dot com today.")
+# Humpy Calculator 3D intro ad
+# Render target: 1080x1920 portrait, 25 fps, 55 seconds.
+# The scene uses original primitive-based cartoon characters and props.
 
-def cmd(args): subprocess.run(args,check=True)
-def font(n,b=False):
-    p=("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if b else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-    if not Path(p).exists(): p="/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"
-    return ImageFont.truetype(p,n)
-T=font(55,True); BIG=font(88,True); M=font(32,True); B=font(25); S=font(19,True)
-def center(d,s,y,f,fill):
-    box=d.textbbox((0,0),s,font=f); d.text(((W-(box[2]-box[0]))/2,y),s,font=f,fill=fill)
-def card(d,xy,fill=(245,249,255)):
-    d.rounded_rectangle(xy,radius=25,fill=fill,outline=(110,190,255),width=3)
-def bg(t,scene):
-    im=Image.new("RGB",(W,H),DEEP); d=ImageDraw.Draw(im)
-    for y in range(0,H,8):
-        q=y/H; c=(3+int(6*q),13+int(42*q),38+int(95*q))
-        d.rectangle((0,y,W,y+8),fill=c)
-    # moving light streaks
-    for i in range(7):
-        x=int((i*137+t*75)%(W+250))-125
-        d.line((x,0,x-170,H),fill=(10,45,100),width=3)
-    return im
-def calc(d,cx,cy,scale,p):
-    w,h=int(390*scale),int(470*scale); x=cx-w//2; y=cy-h//2
-    card(d,(x,y,x+w,y+h))
-    d.rounded_rectangle((x+22,y+22,x+w-22,y+140),radius=16,fill=(9,35,83))
-    d.text((x+40,y+40),"SMART CALCULATOR",font=font(13,True),fill=CYAN)
-    d.text((x+40,y+75),"248 × 16",font=font(35,True),fill=WHITE)
-    d.text((x+w-145,y+112),"3,968",font=font(22,True),fill=CYAN)
-    labs=["7","8","9","÷","4","5","6","×","1","2","3","−","0",".","=","+"]
-    gx=x+22; gy=y+160; gap=8; bw=(w-44-3*gap)//4; bh=58
-    for i,l in enumerate(labs):
-        r,c=divmod(i,4); xx=gx+c*(bw+gap); yy=gy+r*(bh+gap)
-        active=i==int(p*15)%16; col=BLUE if active or c==3 else (226,238,255)
-        d.rounded_rectangle((xx,yy,xx+bw,yy+bh),radius=10,fill=col)
-        f=font(22,True); bb=d.textbbox((0,0),l,font=f)
-        d.text((xx+(bw-(bb[2]-bb[0]))/2,yy+12),l,font=f,fill=WHITE if col==BLUE else INK)
-def scene(t):
-    cuts=[0,4,8,13,18,23,27,32]
-    i=next((j for j in range(7) if cuts[j]<=t<cuts[j+1]),6)
-    p=(t-cuts[i])/(cuts[i+1]-cuts[i])
-    im=bg(t,i); d=ImageDraw.Draw(im)
-    rng=random.Random(i+4)
-    for k in range(32):
-        x=(rng.randrange(W)+int(t*20))%W; y=(rng.randrange(H)-int(t*32))%H
-        d.ellipse((x,y,x+3,y+3),fill=(80,160,255))
-    if i==0:
-        center(d,"TOO MANY TABS?",185,T,WHITE)
-        for k,s in enumerate(["15%","√144","x² + 5x","BMI","EMI","km → miles","F = ma"]):
-            x=25+(k*97)%620; y=390+(k%3)*130+int(10*math.sin(t*5+k))
-            card(d,(x,y,x+125,y+65),(12,43,91)); d.text((x+12,y+14),s,font=M,fill=CYAN)
-        center(d,"STOP SEARCHING.",980,T,WHITE)
-        center(d,"ONE SIMPLE ANSWER.",910,M,CYAN)
-    elif i==1:
-        center(d,"MEET YOUR NEW",170,M,CYAN); center(d,"CALCULATION HUB",220,T,WHITE)
-        calc(d,W//2,690,0.9+0.04*math.sin(p*math.pi),p)
-        center(d,"HumpyCalculator",1010,M,WHITE)
-    elif i==2:
-        center(d,"MATHEMATICS",160,T,WHITE); center(d,"From percentages to equations.",235,B,CYAN)
-        card(d,(60,390,660,850))
-        d.text((105,455),"25% of 480",font=font(42,True),fill=INK)
-        d.text((105,555),"= 0.25 × 480",font=M,fill=BLUE)
-        d.line((105,625,610,625),fill=(160,190,225),width=3)
-        d.text((105,680),"= 120",font=font(72,True),fill=BLUE)
-        center(d,"CLEAR STEPS. QUICK RESULTS.",950,M,WHITE)
-    elif i==3:
-        center(d,"SCIENCE, SIMPLIFIED.",165,T,WHITE)
-        cx,cy=360,610
-        for r in (95,155,215): d.ellipse((cx-r,cy-r,cx+r,cy+r),outline=(65,160,255),width=3)
-        for k in range(6):
-            a=t*1.5+k*math.pi/3; x=cx+int(155*math.cos(a)); y=cy+int(155*math.sin(a))
-            d.ellipse((x-22,y-22,x+22,y+22),fill=CYAN,outline=WHITE,width=3)
-        d.ellipse((cx-48,cy-48,cx+48,cy+48),fill=BLUE,outline=WHITE,width=3)
-        center(d,"PHYSICS  •  CHEMISTRY",930,M,WHITE); center(d,"Explore formulas and values.",990,B,CYAN)
-    elif i==4:
-        center(d,"EVERYDAY NUMBERS.",160,T,WHITE)
-        for k,(a,b,ico) in enumerate([("FINANCE","EMI • INTEREST","$"),("HEALTH","BMI • CALORIES","♥"),("CONVERTERS","LENGTH • WEIGHT","↔")]):
-            y=350+k*190+int(8*math.sin(t*3+k)); card(d,(65,y,655,y+135))
-            d.text((95,y+22),a,font=M,fill=BLUE); d.text((95,y+78),b,font=B,fill=INK)
-            d.ellipse((550,y+38,600,y+88),fill=BLUE); d.text((562,y+40),ico,font=M,fill=WHITE)
-    elif i==5:
-        center(d,"ONE WEBSITE.",250,T,WHITE); center(d,"SO MANY WAYS TO SOLVE.",335,M,CYAN)
-        for k,s in enumerate(["MATH","PHYSICS","CHEMISTRY","FINANCE","HEALTH","CONVERT"]):
-            x=int((k*150+(t*220)%900)-110); y=550+(k%2)*125
-            card(d,(x,y,x+190,y+78)); d.text((x+20,y+23),s,font=S,fill=BLUE)
-        center(d,"LESS SEARCHING. MORE SOLVING.",950,M,WHITE)
-    else:
-        d.rounded_rectangle((230,205,490,465),radius=65,fill=BLUE,outline=(160,220,255),width=5)
-        center(d,"H",260,BIG,WHITE); center(d,"HumpyCalculator",550,T,WHITE)
-        center(d,"COMPUTE ANYTHING.",690,M,CYAN); center(d,"UNDERSTAND EVERYTHING.",745,M,WHITE)
-        d.rounded_rectangle((95,900,625,995),radius=28,fill=WHITE)
-        center(d,"VISIT HUMPYCALCULATOR.COM",930,S,BLUE)
-        center(d,"Your next answer is one click away.",1050,B,CYAN)
-    # quick flash at each scene entrance
-    if p<0.06 and i:
-        overlay=Image.new("RGB",(W,H),(190,225,255)); im=Image.blend(im,overlay,0.20*(1-p/0.06))
-    return im
-def audio():
-    exe=shutil.which("espeak-ng") or shutil.which("espeak")
-    if not exe: raise RuntimeError("espeak-ng missing; install it in the workflow.")
-    voice=OUT/"voice.wav"
-    cmd([exe,"-v","en-us+f3","-s","168","-p","48","-a","180","-w",str(voice),VOICE])
-    music=OUT/"music.wav"; rate=44100; rng=random.Random(9); data=[]
-    beat=60/118
-    for n in range(rate*SECONDS):
-        t=n/rate; ph=t%beat
-        kick=math.sin(2*math.pi*(55-20*min(ph/.15,1))*t)*math.exp(-ph*22)
-        bass=.12*math.sin(2*math.pi*55*t); synth=.035*(math.sin(2*math.pi*220*t)+.5*math.sin(2*math.pi*330*t))
-        snare=(rng.random()*2-1)*.08*math.exp(-((ph-.22)/.035)**2)
-        v=max(-.8,min(.8,.18*kick+bass+synth+snare))
-        data.append(struct.pack("<h",int(v*32767)))
-    with wave.open(str(music),"wb") as f:
-        f.setnchannels(1); f.setsampwidth(2); f.setframerate(rate); f.writeframes(b"".join(data))
-    return voice,music
-def main():
-    if not shutil.which("ffmpeg"): raise RuntimeError("FFmpeg is not installed.")
-    OUT.mkdir(parents=True,exist_ok=True)
-    if FRAMES.exists(): shutil.rmtree(FRAMES)
-    FRAMES.mkdir(parents=True)
-    print("Rendering 32 seconds of original animated graphics...")
-    for n in range(FPS*SECONDS):
-        scene(n/FPS).save(FRAMES/f"frame_{n:05d}.jpg",quality=88)
-        if n%120==0: print(f"Rendered {n}/{FPS*SECONDS}")
-    voice,music=audio(); silent=OUT/"silent.mp4"; final=OUT/"humpycalculator_intro_1080x1920.mp4"
-    cmd(["ffmpeg","-y","-framerate",str(FPS),"-i",str(FRAMES/"frame_%05d.jpg"),"-vf","scale=1080:1920:flags=lanczos","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-an",str(silent)])
-    cmd(["ffmpeg","-y","-i",str(silent),"-i",str(voice),"-i",str(music),"-filter_complex",
-         "[1:a]volume=1.3,apad=pad_dur=32[v];[2:a]volume=0.22,afade=t=out:st=29:d=3[m];[v][m]amix=inputs=2:duration=first[a]",
-         "-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-t","32","-movflags","+faststart",str(final)])
-    print("SUCCESS:",final)
-if __name__=="__main__": main()
+OUT = Path("output")
+OUT.mkdir(exist_ok=True)
+FPS = 25
+DURATION = 55
+END = FPS * DURATION
+
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.object.delete(use_global=False)
+for datablocks in (bpy.data.meshes, bpy.data.curves, bpy.data.materials, bpy.data.cameras, bpy.data.lights):
+    pass
+
+scene = bpy.context.scene
+scene.render.engine = "BLENDER_EEVEE_NEXT"
+scene.eevee.taa_render_samples = 16
+scene.render.resolution_x = 1080
+scene.render.resolution_y = 1920
+scene.render.resolution_percentage = 100
+scene.render.fps = FPS
+scene.frame_end = END
+scene.render.image_settings.file_format = "FFMPEG"
+scene.render.ffmpeg.format = "MPEG4"
+scene.render.ffmpeg.codec = "H264"
+scene.render.ffmpeg.constant_rate_factor = "MEDIUM"
+scene.render.ffmpeg.ffmpeg_preset = "GOOD"
+scene.render.filepath = str((OUT / "humpycalculator_video_silent.mp4").resolve())
+scene.world.color = (0.035, 0.045, 0.085)
+
+# Color management
+scene.view_settings.view_transform = "Standard"
+scene.view_settings.look = "Medium High Contrast"
+scene.view_settings.exposure = 0
+scene.view_settings.gamma = 1
+
+def mat(name, color, metallic=0.0, rough=0.55, emission=0.0):
+    m = bpy.data.materials.new(name)
+    m.diffuse_color = (*color, 1)
+    m.use_nodes = True
+    bs = m.node_tree.nodes.get("Principled BSDF")
+    bs.inputs["Base Color"].default_value = (*color, 1)
+    bs.inputs["Metallic"].default_value = metallic
+    bs.inputs["Roughness"].default_value = rough
+    if emission:
+        bs.inputs["Emission Color"].default_value = (*color, 1)
+        bs.inputs["Emission Strength"].default_value = emission
+    return m
+
+navy = mat("Deep midnight blue", (0.018, 0.035, 0.09))
+blue = mat("Humpy electric blue", (0.04, 0.28, 0.95), metallic=0.15, emission=0.25)
+cyan = mat("Bright cyan", (0.05, 0.8, 1.0), metallic=0.1, emission=0.35)
+white = mat("Warm white", (0.92, 0.96, 1.0), rough=0.35)
+skin = mat("Warm skin", (0.72, 0.39, 0.22))
+hair = mat("Dark hair", (0.045, 0.025, 0.02))
+shirt = mat("Boy blue hoodie", (0.06, 0.22, 0.62))
+pants = mat("Dark trousers", (0.035, 0.055, 0.12))
+metal = mat("Robot pearl silver", (0.55, 0.68, 0.78), metallic=0.72, rough=0.25)
+dark = mat("Robot joints", (0.045, 0.08, 0.13), metallic=0.45)
+green = mat("Success green", (0.1, 0.9, 0.48), emission=0.3)
+yellow = mat("Warm desk light", (1.0, 0.55, 0.08), emission=0.2)
+
+def assign(obj, material):
+    obj.data.materials.append(material)
+    return obj
+
+def cube(name, loc, scale, material, bevel=0.12):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+    o = bpy.context.object
+    o.name = name
+    o.dimensions = scale
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if bevel:
+        mod = o.modifiers.new("Soft cartoon edges", "BEVEL")
+        mod.width = bevel
+        mod.segments = 3
+        o.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
+    return assign(o, material)
+
+def uv(name, loc, scale, material):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, location=loc)
+    o = bpy.context.object
+    o.name = name
+    o.scale = scale
+    bpy.ops.object.shade_smooth()
+    return assign(o, material)
+
+def cylinder(name, loc, radius, depth, material, rotation=(0,0,0)):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=radius, depth=depth, location=loc, rotation=rotation)
+    o = bpy.context.object
+    o.name = name
+    o.modifiers.new("Rounded edges", "BEVEL").width = 0.06
+    o.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
+    return assign(o, material)
+
+def text_obj(body, loc, size, material, name=None):
+    curve = bpy.data.curves.new(name or body, "FONT")
+    curve.body = body
+    curve.size = size
+    curve.extrude = 0.006
+    curve.align_x = "CENTER"
+    curve.align_y = "CENTER"
+    obj = bpy.data.objects.new(name or body, curve)
+    scene.collection.objects.link(obj)
+    obj.location = loc
+    # Text faces the camera, which is on the negative Y side.
+    obj.rotation_euler = (math.radians(90), 0, 0)
+    obj.data.materials.append(material)
+    return obj
+
+def key_loc(obj, frame, loc):
+    obj.location = loc
+    obj.keyframe_insert(data_path="location", frame=frame)
+
+def key_scale(obj, frame, scale):
+    obj.scale = scale
+    obj.keyframe_insert(data_path="scale", frame=frame)
+
+def show_between(obj, start, end):
+    key_scale(obj, max(1, start-1), (0.001,)*3)
+    key_scale(obj, start, (1,1,1))
+    key_scale(obj, end, (1,1,1))
+    key_scale(obj, min(END, end+1), (0.001,)*3)
+
+# Background and floor
+cube("Studio backdrop", (0, 2, 4.5), (14, 0.5, 12), navy, 0.2)
+cube("Floor", (0, 0, -0.22), (14, 14, 0.4), mat("Floor blue", (0.035,0.065,0.14)), 0.1)
+
+# Desk
+cube("Study desk top", (0, -0.2, 1.75), (5.7, 2.0, 0.22), mat("Desk oak", (0.38,0.19,0.09)), 0.12)
+for x in (-2.45, 2.45):
+    cube("Desk leg", (x, 0.35, 0.85), (0.18, 0.18, 1.7), dark, 0.04)
+
+# Laptop, notebook and pencil
+cube("Laptop base", (0.2, -0.45, 1.91), (1.7, 1.0, 0.10), dark, 0.06)
+cube("Laptop screen", (0.2, 0.02, 2.48), (1.7, 0.10, 1.05), dark, 0.07)
+cube("Laptop display", (0.2, -0.04, 2.48), (1.48, 0.025, 0.83), blue, 0.025)
+text_obj("x + 18 = 42", (0.2, -0.065, 2.48), 0.19, white, "Laptop equation")
+cube("Notebook", (-1.65, -0.35, 1.91), (1.15, 0.82, 0.055), white, 0.03)
+text_obj("TRY AGAIN!", (-1.65, -0.79, 1.96), 0.14, blue, "Notebook writing")
+cylinder("Pencil", (1.65, -0.45, 1.98), 0.035, 0.9, yellow, (0, math.radians(90), 0))
+
+# Boy: stylized seated student on left side of desk
+boy_parts = []
+boy_parts.append(uv("Boy head", (-1.35, -1.25, 3.2), (0.52,0.45,0.58), skin))
+boy_parts.append(uv("Boy hair", (-1.35, -1.22, 3.58), (0.54,0.46,0.28), hair))
+boy_parts.append(uv("Boy body", (-1.35, -1.2, 2.45), (0.55,0.42,0.72), shirt))
+boy_parts.append(uv("Boy left eye", (-1.53,-1.67,3.25), (0.055,0.035,0.07), dark))
+boy_parts.append(uv("Boy right eye", (-1.17,-1.67,3.25), (0.055,0.035,0.07), dark))
+boy_parts.append(uv("Boy nose", (-1.35,-1.69,3.12), (0.07,0.05,0.08), skin))
+# arms reaching toward desk
+arm1 = cylinder("Boy left arm", (-1.85,-1.12,2.08), 0.14, 0.85, skin, (0, math.radians(65), 0))
+arm2 = cylinder("Boy right arm", (-0.85,-1.12,2.08), 0.14, 0.85, skin, (0, math.radians(-65), 0))
+boy_parts += [arm1, arm2]
+for p in boy_parts:
+    p["character"] = "boy"
+
+# Robot, initially off-screen to the right
+robot_parts = []
+robot_parts.append(uv("Robot torso", (3.7,-1.0,2.65), (0.55,0.42,0.72), metal))
+robot_parts.append(cube("Robot chest screen", (3.7,-1.43,2.72), (0.58,0.06,0.38), dark, 0.08))
+robot_parts.append(text_obj("HC", (3.7,-1.48,2.72), 0.20, cyan, "Robot chest logo"))
+robot_parts.append(cylinder("Robot neck", (3.7,-1.0,3.38), 0.16, 0.2, dark))
+robot_parts.append(uv("Robot head", (3.7,-1.0,3.85), (0.62,0.46,0.48), metal))
+robot_parts.append(cube("Robot face panel", (3.7,-1.43,3.83), (0.78,0.07,0.32), dark, 0.13))
+robot_parts.append(uv("Robot left eye", (3.48,-1.49,3.85), (0.08,0.035,0.08), cyan))
+robot_parts.append(uv("Robot right eye", (3.92,-1.49,3.85), (0.08,0.035,0.08), cyan))
+robot_parts.append(cylinder("Robot antenna", (3.7,-1.0,4.42), 0.045, 0.35, dark))
+robot_parts.append(uv("Robot antenna light", (3.7,-1.0,4.62), (0.12,0.12,0.12), yellow))
+for side in (-1,1):
+    robot_parts.append(cylinder("Robot arm", (3.7+side*0.72,-1.0,2.65), 0.13, 0.72, metal, (0, math.radians(90), 0)))
+    robot_parts.append(uv("Robot hand", (3.7+side*1.08,-1.0,2.65), (0.18,0.18,0.18), dark))
+    robot_parts.append(cylinder("Robot leg", (3.7+side*0.28,-1.0,1.75), 0.16, 0.75, metal))
+    robot_parts.append(uv("Robot foot", (3.7+side*0.28,-1.15,1.35), (0.28,0.38,0.15), dark))
+
+# Animate robot from right into frame and then to a position beside the boy.
+for p in robot_parts:
+    start = p.location.copy()
+    final = (start.x - 2.25, start.y, start.z)
+    key_loc(p, 1, start)
+    key_loc(p, 470, start)
+    key_loc(p, 520, final)
+    key_loc(p, 1375, final)
+
+# Robot speech bubble / feature cards
+bubble = cube("Robot speech panel", (0.55,-2.1,5.15), (4.6,0.16,1.05), blue, 0.22)
+bubble_text = text_obj("LET'S SOLVE IT!", (0.55,-2.21,5.15), 0.34, white, "Robot speech")
+show_between(bubble, 525, 760)
+show_between(bubble_text, 525, 760)
+
+# Feature cards float in above desk; readable in portrait composition.
+card1 = cube("Feature card one", (0,-2.0,5.1), (5.2,0.16,0.82), blue, 0.16)
+card1t = text_obj("USEFUL ONLINE CALCULATORS", (0,-2.11,5.1), 0.25, white, "Feature one")
+card2 = cube("Feature card two", (0,-2.0,4.0), (5.2,0.16,0.82), blue, 0.16)
+card2t = text_obj("DIFFERENT CALCULATION CATEGORIES", (0,-2.11,4.0), 0.22, white, "Feature two")
+card3 = cube("Feature card three", (0,-2.0,2.9), (5.2,0.16,0.82), blue, 0.16)
+card3t = text_obj("QUICK RESULTS + STEP-BY-STEP HELP", (0,-2.11,2.9), 0.21, white, "Feature three")
+for obj in (card1,card1t,card2,card2t,card3,card3t):
+    show_between(obj, 780, 1160)
+
+# End card logo and web address
+end_panel = cube("End card panel", (0,-2.35,4.45), (6.3,0.18,2.55), blue, 0.3)
+end_logo = text_obj("HUMPY", (0,-2.48,5.05), 0.68, white, "Humpy logo")
+end_calc = text_obj("CALCULATOR", (0,-2.48,4.42), 0.44, cyan, "Calculator logo")
+end_url = text_obj("humpycalculator.com", (0,-2.48,3.82), 0.34, white, "Website address")
+tagline = text_obj("COMPUTE SMARTER. EVERY DAY.", (0,-2.48,3.25), 0.19, white, "Tagline")
+for obj in (end_panel,end_logo,end_calc,end_url,tagline):
+    show_between(obj, 1165, END)
+
+# Simple animated floating plus signs / dots
+for i, (x,z) in enumerate([(-3.0,5.5),(3.0,5.9),(-2.8,4.2),(2.8,3.7)]):
+    o = text_obj("+", (x,-1.9,z), 0.6, cyan, f"Floating plus {i}")
+    key_loc(o, 1, (x,-1.9,z-0.2))
+    key_loc(o, END, (x,-1.9,z+0.35))
+
+# Lighting
+def area(name, loc, power, color, size, target):
+    bpy.ops.object.light_add(type="AREA", location=loc)
+    l = bpy.context.object
+    l.name = name
+    l.data.energy = power
+    l.data.color = color
+    l.data.shape = "DISK"
+    l.data.size = size
+    l.rotation_euler = (Vector(target)-l.location).to_track_quat("-Z","Y").to_euler()
+
+area("Key softbox", (0,-8,8), 1700, (0.72,0.83,1.0), 7, (0,0,3))
+area("Blue rim", (5,1,6), 1300, (0.12,0.35,1.0), 5, (0,0,3))
+area("Warm fill", (-5,-3,4), 900, (1.0,0.58,0.3), 4, (0,0,2.5))
+
+# Camera: portrait frame, aimed at desk/characters.
+bpy.ops.object.camera_add(location=(0,-17,5.1))
+cam = bpy.context.object
+cam.name = "Portrait camera"
+target = Vector((0,-0.2,3.35))
+cam.rotation_euler = (target-cam.location).to_track_quat("-Z","Y").to_euler()
+cam.data.lens = 45
+scene.camera = cam
+
+# Intro headline appears briefly above the boy.
+headline = text_obj("STUCK ON A CALCULATION?", (0,-2.2,6.25), 0.32, white, "Opening headline")
+show_between(headline, 1, 450)
+
+# Small floating answer graphic during feature section.
+answer = text_obj("24", (0,-2.25,5.95), 0.7, green, "Answer graphic")
+show_between(answer, 900, 1120)
+
+# Timeline markers help future editing.
+for frame, label in [(1,"Boy struggles"),(470,"Robot enters"),(525,"Robot speaks"),(780,"Feature showcase"),(1165,"Website end card")]:
+    scene.timeline_markers.new(label, frame=frame)
+
+# Smooth interpolation for object animations.
+for obj in scene.objects:
+    if obj.animation_data and obj.animation_data.action:
+        for fc in obj.animation_data.action.fcurves:
+            for key in fc.keyframe_points:
+                key.interpolation = "BEZIER"
+
+scene.frame_set(1)
+bpy.ops.wm.save_as_mainfile(filepath=str((OUT / "humpycalculator_intro_project.blend").resolve()))
+bpy.ops.render.render(animation=True)
