@@ -1,4 +1,3 @@
-
 name: Humpy Calculator - 3D Intro Advertisement
 
 on:
@@ -16,15 +15,43 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
 
+    env:
+      # Force Mesa software rendering for GitHub's headless Linux runner.
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      MESA_LOADER_DRIVER_OVERRIDE: "llvmpipe"
+      EGL_PLATFORM: "surfaceless"
+
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
 
-      - name: Install Blender and FFmpeg
+      - name: Install Blender, FFmpeg and headless graphics libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender ffmpeg
+          sudo apt-get install -y \
+            blender \
+            ffmpeg \
+            libegl1 \
+            libegl-mesa0 \
+            libgl1 \
+            libglx-mesa0 \
+            libgl1-mesa-dri \
+            libgbm1 \
+            libosmesa6 \
+            libxrender1 \
+            libxext6 \
+            libsm6 \
+            libxfixes3 \
+            libxi6 \
+            libxkbcommon0
+
+          echo "Checking graphics libraries..."
+          ldconfig -p | grep -E 'libEGL.so.1|libGL.so.1' || true
+
+          echo "Checking Blender..."
           blender --version
+
+          echo "Checking FFmpeg..."
           ffmpeg -version
 
       - name: Install voice generation dependency
@@ -35,11 +62,18 @@ jobs:
         run: |
           mkdir -p output/frames
 
+      - name: Check voice generation script
+        run: |
+          if [ ! -f intro-ad/voice-generation/generate_voice.py ]; then
+            echo "ERROR: intro-ad/voice-generation/generate_voice.py is missing."
+            echo "Add your voice-generation script at this exact path."
+            exit 1
+          fi
+
       - name: Generate natural character voices
         run: |
           python3 intro-ad/voice-generation/generate_voice.py
 
-          echo "Checking voice file..."
           if [ ! -s output/voiceover.mp3 ]; then
             echo "ERROR: output/voiceover.mp3 was not created."
             find . -type f -name "*.mp3" -print
@@ -51,30 +85,21 @@ jobs:
       - name: Render 3D animation with Blender
         run: |
           set -o pipefail
-
           echo "Starting Blender PNG rendering..."
-
           blender --background --factory-startup \
             --python intro-ad/intro_ad.py \
             2>&1 | tee blender_render.log
 
       - name: Verify rendered PNG frames
         run: |
-          echo "Checking rendered frames..."
-
           COUNT=$(find output/frames -maxdepth 1 -type f -name 'frame_*.png' | wc -l)
-
           echo "Rendered frames: $COUNT"
 
           if [ "$COUNT" -ne 1375 ]; then
-            echo "ERROR: Expected 1375 PNG frames, but found $COUNT."
-            echo "Blender log:"
-            cat blender_render.log
+            echo "ERROR: Expected 1375 PNG frames, found $COUNT."
+            tail -n 200 blender_render.log
             exit 1
           fi
-
-          ls output/frames | head
-          ls output/frames | tail
 
       - name: Convert PNG frames into silent MP4
         run: |
@@ -107,15 +132,12 @@ jobs:
 
       - name: Verify final advertisement
         run: |
-          echo "Final video information:"
-
           ffprobe -v error \
             -show_entries format=duration \
             -show_entries stream=width,height \
             -of default=noprint_wrappers=1 \
             output/humpycalculator_intro_1080x1920.mp4
 
-          echo "Final file:"
           ls -lh output/humpycalculator_intro_1080x1920.mp4
 
       - name: Upload finished advertisement
