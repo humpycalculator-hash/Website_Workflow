@@ -3,7 +3,172 @@ name: Humpy Intro Ad (3D)
 # Separate from your daily-ad workflow. Start it by hand:
 # Actions -> "Humpy Intro Ad (3D)" -> Run workflow
 on:
+  workflow_dispatch:name: Humpy Intro Ad (3D)
+
+# Separate from your daily-ad workflow. Start it by hand:
+# Actions -> "Humpy Intro Ad (3D)" -> Run workflow
+on:
   workflow_dispatch:
+    inputs:
+      scale:
+        description: "Render size in percent. 100 = full 1080x1920, 25 = quick test"
+        default: "100"
+      samples:
+        description: "Render quality (samples per pixel). 6 is fine, 12 is cleaner but slower"
+        default: "6"
+
+jobs:
+  # ------------------------------------------------------------ 1. voices
+  voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg and voice packages
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg
+          pip install edge-tts gTTS
+
+      - name: Check both Python files for syntax errors
+        run: python -m py_compile intro-ad/intro_ad.py intro-ad/voice-generation/generate_voice.py
+
+      - name: Generate voiceover.mp3 and dialogue.json
+        run: python intro-ad/voice-generation/generate_voice.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice
+          path: |
+            output/voiceover.mp3
+            output/dialogue.json
+
+  # ------------------------------------------------- 2. render in 10 parts
+  render:
+    needs: voice
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: 1,  start: 1,    end: 138 }
+          - { part: 2,  start: 139,  end: 276 }
+          - { part: 3,  start: 277,  end: 414 }
+          - { part: 4,  start: 415,  end: 552 }
+          - { part: 5,  start: 553,  end: 690 }
+          - { part: 6,  start: 691,  end: 828 }
+          - { part: 7,  start: 829,  end: 966 }
+          - { part: 8,  start: 967,  end: 1104 }
+          - { part: 9,  start: 1105, end: 1242 }
+          - { part: 10, start: 1243, end: 1375 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg and Blender (bpy 5.0.1)
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1
+          pip install bpy==5.0.1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voice
+          path: output
+
+      - name: Render frames ${{ matrix.start }} to ${{ matrix.end }}
+        run: >
+          python intro-ad/intro_ad.py
+          --start ${{ matrix.start }} --end ${{ matrix.end }}
+          --scale ${{ inputs.scale }} --samples ${{ inputs.samples }}
+
+      - name: Check the PNG frames
+        run: |
+          EXPECTED=$(( ${{ matrix.end }} - ${{ matrix.start }} + 1 ))
+          COUNT=$(find output/frames -maxdepth 1 -type f -name 'frame_*.png' | wc -l)
+          echo "Rendered frames: $COUNT (expected $EXPECTED)"
+          if [ "$COUNT" -ne "$EXPECTED" ]; then
+            echo "ERROR: wrong number of frames"
+            exit 1
+          fi
+          ls output/frames | head -3
+
+      - name: Encode this part into a video chunk
+        run: |
+          EXPECTED=$(( ${{ matrix.end }} - ${{ matrix.start }} + 1 ))
+          ffmpeg -y -loglevel error -framerate 25 -start_number ${{ matrix.start }} \
+            -i output/frames/frame_%04d.png -frames:v $EXPECTED \
+            -c:v libx264 -preset medium -crf 14 -pix_fmt yuv420p -r 25 \
+            chunk_${{ matrix.part }}.mp4
+          ls -la chunk_${{ matrix.part }}.mp4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.part }}
+          path: chunk_${{ matrix.part }}.mp4
+
+  # ----------------------------------------------- 3. join + add the voice
+  combine:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          merge-multiple: true
+          path: chunks
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voice
+          path: voice
+
+      - name: Join the chunks and add the voiceover
+        run: |
+          : > list.txt
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            echo "file 'chunks/chunk_$i.mp4'" >> list.txt
+          done
+          cat list.txt
+          NAME=humpycalculator_intro_1080x1920.mp4
+          if [ "${{ inputs.scale }}" != "100" ]; then NAME=humpycalculator_intro_preview.mp4; fi
+          ffmpeg -y -loglevel error -f concat -safe 0 -i list.txt -i voice/voiceover.mp3 \
+            -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k \
+            -t 55 -movflags +faststart "$NAME"
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+
+      - name: Check the final video
+        run: |
+          ffprobe -v error -select_streams v:0 -count_frames \
+            -show_entries stream=width,height,r_frame_rate,nb_read_frames \
+            -of default=nw=1 "$NAME"
+          ffprobe -v error -show_entries format=duration -of default=nw=1 "$NAME"
+          FRAMES=$(ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=nb_read_frames -of default=nw=1:nk=1 "$NAME")
+          if [ "$FRAMES" -ne 1375 ]; then
+            echo "ERROR: expected 1375 frames, found $FRAMES"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: humpy-intro-video
+          path: ${{ env.NAME }}
+
     inputs:
       scale:
         description: "Render size in percent. 100 = full 1080x1920, 25 = quick test"
