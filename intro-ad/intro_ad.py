@@ -257,37 +257,24 @@ bpy.ops.object.camera_add(location=(0,-17,5.1))
 cam = bpy.context.object
 cam.name = "Portrait camera"
 target = Vector((0,-0.2,3.35))
-cam.rotation_euler = (target-cam.location).to_track_quat("-Z","Y").to_euler()
-cam.data.lens = 45
-scene.camera = cam
 
-# Intro headline appears briefly above the boy.
-headline = text_obj("STUCK ON A CALCULATION?", (0,-2.2,6.25), 0.32, white, "Opening headline")
-show_between(headline, 1, 450)
-
-# Small floating answer graphic during feature section.
-answer = text_obj("24", (0,-2.25,5.95), 0.7, green, "Answer graphic")
-show_between(answer, 900, 1120)
-
-# Timeline markers help future editing.
-for frame, label in [(1,"Boy struggles"),(470,"Robot enters"),(525,"Robot speaks"),(780,"Feature showcase"),(1165,"Website end card")]:
-    scene.timeline_markers.new(label, frame=frame)
-
-# Smooth interpolation for object animations.
+# Smooth interpolation for object animations (Blender 5.0.1 compatible).
 for obj in scene.objects:
-    if obj.animation_data and obj.animation_data.action:
-        for fc in obj.animation_data.action.fcurves:
-            for key in fc.keyframe_points:
-                key.interpolation = "BEZIER"
+    if not obj.animation_data:
+        continue
 
+    action = obj.animation_data.action
+    if action is None:
+        continue
 
-# Save the Blender project.
-scene.frame_set(1)
+    for layer in action.layers:
+        for strip in layer.strips:
+            if strip.type == 'KEYFRAME':
+                for channelbag in strip.channelbags:
+                    for fc in channelbag.fcurves:
+                        for key in fc.keyframe_points:
+                            key.interpolation = "BEZIER"
 
-project_path = OUT / "humpycalculator_intro_project.blend"
-
-bpy.ops.wm.save_as_mainfile(
-    filepath=str(project_path.resolve())
 )
 
 # Render all 1,375 frames as PNG images.
