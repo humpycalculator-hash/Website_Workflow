@@ -37,13 +37,13 @@ LINES = [
      "Let me show you!", 28.3, 31.0),
     ("r3", "robot", "You get many useful online calculators,",
      None, 31.5, 35.7),
-    ("r4", "robot", "in different categories, for every need.",
+    ("r4", "robot", "Math, physics, chemistry, finance, health, and unit converters.",
      None, 36.0, 40.3),
     ("r5", "robot", "Quick results, plus step-by-step help!",
      None, 40.6, 44.0),
     ("b5", "boy", "Wow! So x equals twenty-four!",
      "x = 24!  Wow!", 44.3, 46.4),
-    ("r6", "robot", "Humpy Calculator. Compute smarter, every day. Visit humpy calculator dot com!",
+    ("r6", "robot", "Humpy Calculator. Compute anything, understand everything. Visit humpy calculator dot com!",
      None, 46.9, 54.6),
 ]
 
