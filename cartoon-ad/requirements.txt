@@ -1,0 +1,4 @@
+numpy
+cairosvg
+edge-tts
+gTTS
