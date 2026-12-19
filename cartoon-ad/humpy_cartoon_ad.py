@@ -32,6 +32,7 @@ FONT_FAMILY = None
 LOGO = None              # {"uri": data-uri, "w": px, "h": px}
 LOGO_HAS_NAME = False    # the logo file already contains the words "Humpy Calculator"
 COMIC_BUBBLES = False    # keep the comic font for speech bubbles even when a site font is set
+CAPTIONS = False         # burn the spoken words in as subtitles
 
 
 # ----------------------------------------------------------------- tiny helpers
@@ -468,8 +469,11 @@ def draw_jolly(S):
     out.append(rect(-74, -66, 148, 132, "#13294d", rx=26, sw=7))
     scr = S.get("screen") or ["JOLLY"]
     ty = -20 - 14 * (len(scr) - 1)
+    if LOGO and scr == ["JOLLY"]:
+        out.append(logo_image(0, 0, 128, 104))
+        scr = []
     for i, line in enumerate(scr):
-        sz = 34 if len(scr) == 1 else 26
+        sz = S.get("ssz") or (34 if len(scr) == 1 else 26)
         out.append(label(0, ty + i * 38, line, sz, "#7dffb2" if i else "#6ad7ff"))
     for i, c in enumerate(("#ff5470", "#ffd93b", "#34c759")):
         out.append(circ(-44 + i * 44, 108, 13, c, sw=5))
@@ -518,7 +522,7 @@ def draw_jolly(S):
 #                              STORY / TIMELINE
 # ============================================================================
 FPS = 30
-DUR = 55.0
+DUR = 60.0
 BPM = 120.0
 BEAT = 60.0 / BPM
 DROP = 16.0                      # the music drops when Jolly skids in
@@ -532,24 +536,34 @@ LINES = [
      "x + 18 = 42?!\nHow?!", 1.0, 6.4),
     ("b2", "boy", "I've been stuck for an hour! I give up!", "I give up!!", 6.8, 10.4),
     ("b3", "boy", "Owww... my head!", "Owww...\nmy head!", 13.2, 15.4),
-    ("j1", "jolly", "Hi there! I'm Jolly! Don't worry. Just visit Humpy Calculator dot com!",
-     "I'm Jolly!\nVisit HumpyCalculator.com", 17.4, 23.0),
-    ("b4", "boy", "Humpy Calculator? What can it do?", "What can\nit do?", 23.4, 26.0),
-    ("j2", "jolly", "It has lots of useful online calculators!", None, 26.4, 29.4),
-    ("j3", "jolly", "Math, physics, chemistry, finance, health, and unit converters!", None, 29.8, 34.6),
-    ("j4", "jolly", "Quick results, plus step by step help. And it's totally free!", None, 35.0, 39.2),
-    ("j5", "jolly", "Watch! Let's solve your problem. Type it in, then tap calculate!", None, 39.6, 43.4),
-    ("b6", "boy", "x equals twenty-four! I did it!", "x = 24!\nI did it!", 46.7, 49.3),
-    ("j6", "jolly", "Humpy Calculator. Compute anything, understand everything!", None, 50.2, 54.8),
+    ("j1", "jolly", "Hi there! I'm Jolly! Stop struggling. Just visit Humpy Calculator dot com!",
+     "I'm Jolly! Stop struggling.\nVisit HumpyCalculator.com", 17.4, 23.0),
+    ("b4", "boy", "Humpy Calculator? Why should I visit?", "Why should\nI visit?", 23.4, 26.0),
+    ("j2", "jolly", "Follow me!", "Follow me!", 26.3, 27.5),
+    ("z1", "jolly", "Math: percentages and roots!", None, 28.2, 30.0),
+    ("z2", "jolly", "Physics: Ohm's law and more!", None, 30.2, 32.0),
+    ("z3", "jolly", "Chemistry: molarity and pH!", None, 32.2, 34.0),
+    ("z4", "jolly", "Finance: loan EMI and tax!", None, 34.2, 36.0),
+    ("z5", "jolly", "Health: BMI and calories!", None, 36.2, 38.0),
+    ("z6", "jolly", "Converters: units, currency!", None, 38.2, 40.0),
+    ("j4", "jolly", "Every answer shows the formula and every step. And it's free!", None, 40.4, 44.6),
+    ("j5", "jolly", "Watch! Type your problem, then tap calculate!", None, 45.5, 48.8),
+    ("b6", "boy", "Twenty-four! And every step explained!", "x = 24!\nEvery step\nexplained!", 51.8, 54.3),
+    ("j6", "jolly", "Don't struggle alone! Visit humpy calculator dot com now. It's free!", None, 54.8, 59.7),
 ]
-DIALOGUE = [dict(id=l[0], speaker=l[1], text=l[3], start=l[4], end=min(l[5], l[4] + len(l[2]) * 0.068)) for l in LINES]
+DIALOGUE = [dict(id=l[0], speaker=l[1], text=l[3], spoken=l[2], start=l[4], end=min(l[5], l[4] + len(l[2]) * 0.068)) for l in LINES]
 
 # key moments (seconds)
 T_THROW, T_HIT = 10.9, 12.35
 T_ZOOM, T_SKID = 15.0, 16.0
-T_CARD1, T_CARD2, T_CARD3, T_CARDS_OUT = 26.4, 29.8, 35.0, 39.3
-T_PHONE_IN, T_TYPE0, T_TAP, T_STEPS, T_RESULT, T_PHONE_OUT = 39.7, 40.4, 43.0, 43.5, 46.2, 49.3
-T_SWIPE = 49.2          # bars start; scene changes at T_SWIPE + 0.4
+T_CARD1, T_CARD2, T_CARD3, T_CARDS_OUT = 9999.0, 9999.0, 9999.0, 9999.0     # (old cards, no longer used)
+# portal into Calculator World, six zones, word-slam, portal back to the room
+T_P1, T_P1_MID, T_P1_END = 26.2, 27.3, 28.1
+T_W0, ZONE = 28.1, 2.0
+T_BURST = T_W0 + 6 * ZONE                      # 40.1
+T_P2, T_P2_MID, T_P2_END = 43.7, 44.6, 45.3
+T_PHONE_IN, T_TYPE0, T_TAP, T_STEPS, T_RESULT, T_PHONE_OUT = 45.4, 46.0, 48.4, 48.9, 51.5, 54.0
+T_SWIPE = 54.0          # bars start; scene changes at T_SWIPE + 0.4
 T_END = T_SWIPE + 0.4
 
 
@@ -707,7 +721,7 @@ def boy_state(t):
         if t > 23.0:
             S["head_rot"] = 6 * math.sin(t * 1.4) + (6 if 23.4 < t < 26 else 0)
             S["pupil"] = (12, -8 if t > 26.4 else 2)
-        if 40.0 < t < T_RESULT:
+        if T_PHONE_IN < t < T_RESULT:
             S["pupil"] = (6, -12)
             S["arm_l"] = pose_mix(LAP_L, HOLD_L, 0.0)
         if t >= T_RESULT:
@@ -765,13 +779,10 @@ def jolly_state(t):
     # --- gestures
     if 17.2 < t < 23.4:                                    # waves hello
         S["arm_r"] = [(112, -50), (205, -110), (240 + 22 * math.sin(t * 11), -235 + 10 * math.cos(t * 11))]
-    if 26.2 < t < T_CARDS_OUT:                             # presents the cards, points up
-        k = smooth(ramp(t, 26.2, 26.7)) * (1 - smooth(ramp(t, T_CARDS_OUT - 0.4, T_CARDS_OUT)))
-        wob = 14 * math.sin(t * 6)
-        S["arm_l"] = pose_mix(REST_L, [(-112, -50), (-195, -150), (-215 + wob, -290)], k)
-        S["arm_r"] = pose_mix(REST_R, [(112, -50), (195, -150), (215 - wob, -290)], k * (1 if t > T_CARD3 - 0.3 else 0.0))
-    if T_CARD3 + 1.0 < t < T_CARDS_OUT:
-        S["screen"] = ["FREE!"]
+    if 25.9 < t < T_P1_MID + 0.2:                           # "Follow me!"
+        k = smooth(ramp(t, 25.9, 26.3))
+        S["arm_r"] = pose_mix(REST_R, [(112, -50), (215, -90), (255, -255)], k)
+        S["eyebig"] = 0.5
     if T_PHONE_IN < t < T_PHONE_OUT:                       # holds the phone up, taps along
         k = smooth(ramp(t, T_PHONE_IN, T_PHONE_IN + 0.5))
         S["arm_r"] = pose_mix(REST_R, [(112, -50), (200, -120), (150, -215)], k)
@@ -826,6 +837,7 @@ def bubble(d, t):
     tail_x = clamp(tip[0], x0 + 90, x0 + wmax - 90)
     body = ('<path d="M%s %s L%s %s L%s %s Z" fill="#ffffff" stroke="%s" stroke-width="%d" stroke-linejoin="round"/>'
             % (n(tail_x - 44), n(y0 + hbox - 6), n(tip[0]), n(tip[1]), n(tail_x + 36), n(y0 + hbox - 6), INK, SW))
+    body += rect(x0 + 8, y0 + 12, wmax, hbox, INK, rx=46, sw=0, extra=' opacity="0.22"')
     body += rect(x0, y0, wmax, hbox, "#ffffff", rx=46)
     body += '<rect x="%s" y="%s" width="68" height="16" rx="6" fill="#ffffff" stroke="none"/>' % (n(tail_x - 30), n(y0 + hbox - 12))
     for i, line in enumerate(lines):
@@ -872,40 +884,50 @@ def checkmark(x, y, sc=1.0):
                '<path d="%s" fill="none" stroke="#1f9d45" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>' % (d, INK, d), x, y, 0, sc)
 
 
+SUBS = {"MATH": "% √ GPA", "PHYSICS": "Ohm's law", "CHEMISTRY": "Molarity, pH", "FINANCE": "EMI, tax",
+        "HEALTH": "BMI, calories", "CONVERTERS": "Currency, units"}
+
+
+def shadowed(c, x, y, w, h, rx=40):
+    """hard cartoon drop shadow behind a card"""
+    return rect(x + 10, y + 14, w, h, INK, rx=rx, sw=0, extra=' opacity="0.28"') + c
+
+
 def cards(t):
     if t < T_CARD1 or t > T_CARDS_OUT + 0.6:
         return ""
     out = []
     pulse = beat_pulse(t)
-    # card 1
+    # card 1: the main reason
     x = slide_x(t, T_CARD1, T_CARDS_OUT, -1)
-    c = rect(60, 90, 960, 160, "#1fb3c8", rx=40, sw=9)
-    c += label(540, 166, "USEFUL ONLINE", 60, "#ffffff", sw=7)
-    c += label(540, 228, "CALCULATORS", 60, "#ffffff", sw=7)
-    out.append(grp(_shift(c, 540, 170), 540 + x, 170, 0, 1 + 0.015 * pulse))
-    # card 2: the six categories
+    c = shadowed(rect(60, 84, 960, 152, "#1fb3c8", rx=40, sw=9), 60, 84, 960, 152)
+    c += label(540, 150, "STEP-BY-STEP SOLUTIONS", 54, "#ffffff", sw=7)
+    c += label(540, 212, "+ THE FORMULA EVERY TIME", 50, "#ffd93b", sw=7)
+    out.append(grp(_shift(c, 540, 160), 540 + x, 160, 0, 1 + 0.015 * pulse))
+    # card 2: the six categories, each with real examples from the site
     x = slide_x(t, T_CARD2, T_CARDS_OUT, +1)
-    c = rect(60, 268, 960, 362, "#fff3d6", rx=40, sw=9)
+    c = shadowed(rect(60, 252, 960, 388, "#fff3d6", rx=40, sw=9), 60, 252, 960, 388)
     for i, (name, glyph, col) in enumerate(CATS):
         px = 220 + (i % 3) * 320
-        py = 362 + (i // 3) * 162
+        py = 336 + (i // 3) * 172
         ps = pop_scale(t, T_CARD2 + 0.5 + 0.18 * i, T_CARDS_OUT)
         if ps is None:
             continue
-        b = circ(0, 0, 50, col, sw=8)
+        b = circ(0, 0, 46, col, sw=8)
         if glyph in ("heart", "arrows"):
-            b += grp(icon(glyph), 0, 0, 0, 0.95)
+            b += grp(icon(glyph), 0, 0, 0, 0.85)
         else:
-            gs = 54 if len(glyph) == 1 else 32
+            gs = 50 if len(glyph) == 1 else 30
             b += label(0, gs * 0.33, glyph, gs, "#ffffff", sw=6)
-        b += label(0, 90, name, 28, INK)
+        b += label(0, 82, name, 27, INK)
+        b += label(0, 108, SUBS[name], 21, "#6b5b95", weight="normal")
         c += grp(b, px, py, 0, ps[0], ps[1])
-    out.append(grp(_shift(c, 540, 450), 540 + x, 450, 0, 1 + 0.012 * pulse))
-    # card 3
+    out.append(grp(_shift(c, 540, 446), 540 + x, 446, 0, 1 + 0.012 * pulse))
+    # card 3: fast, accurate, free
     x = slide_x(t, T_CARD3, T_CARDS_OUT, -1)
-    c = rect(60, 648, 960, 152, "#34c759", rx=40, sw=9)
-    c += label(540, 712, "QUICK RESULTS +", 54, "#ffffff", sw=7)
-    c += label(540, 776, "STEP-BY-STEP HELP", 54, "#ffffff", sw=7)
+    c = shadowed(rect(60, 656, 960, 144, "#34c759", rx=40, sw=9), 60, 656, 960, 144)
+    c += label(540, 722, "FAST  •  ACCURATE", 52, "#ffffff", sw=7)
+    c += label(540, 778, "TOTALLY FREE!", 52, "#ffd93b", sw=7)
     fs = pop_scale(t, T_CARD3 + 0.9, T_CARDS_OUT)
     if fs:
         burst = []
@@ -914,8 +936,8 @@ def cards(t):
             r = 92 if i % 2 == 0 else 62
             burst.append((r * math.cos(a), r * math.sin(a)))
         b = poly(burst, "#ffd93b", sw=6) + label(0, 14, "FREE", 40, INK)
-        c += grp(b, 972, 668, 12 + 3 * math.sin(t * 5), fs[0] * 0.62, fs[1] * 0.62)
-    out.append(grp(_shift(c, 540, 724), 540 + x, 724, 0, 1 + 0.015 * pulse))
+        c += grp(b, 972, 654, 12 + 3 * math.sin(t * 5), fs[0] * 0.62, fs[1] * 0.62)
+    out.append(grp(_shift(c, 540, 728), 540 + x, 728, 0, 1 + 0.015 * pulse))
     return "".join(out)
 
 
@@ -1085,19 +1107,20 @@ def endcard(t):
     k3 = out_back(ramp(t, T_END + 0.55, T_END + 1.15))
     if LOGO:
         # your real logo on a white badge
-        mw, mh = (800, 520) if LOGO_HAS_NAME else (520, 330)
+        mw, mh = (800, 470) if LOGO_HAS_NAME else (500, 300)
         lw, lh = logo_fit(mw, mh)
-        cy_ = 700 if LOGO_HAS_NAME else 520
-        badge = rect(-lw / 2 - 50, -lh / 2 - 50, lw + 100, lh + 100, "#ffffff", rx=70, sw=10) + logo_image(0, 0, mw, mh)
+        cy_ = 560 if LOGO_HAS_NAME else 470
+        badge = rect(-lw / 2 - 50 + 10, -lh / 2 - 50 + 14, lw + 100, lh + 100, INK, rx=70, sw=0, extra=' opacity="0.3"')
+        badge += rect(-lw / 2 - 50, -lh / 2 - 50, lw + 100, lh + 100, "#ffffff", rx=70, sw=10) + logo_image(0, 0, mw, mh)
         out.append(grp(badge, 540, cy_, 4 * math.sin(t * 2.2), k * (1 + 0.04 * p), k * (1 - 0.03 * p)))
         if not LOGO_HAS_NAME:
-            out.append(grp(label(0, 0, "HUMPY", 150, "#ffffff", sw=14), 540, 835, 0, k2 * (1 + 0.03 * p), k2 * (1 - 0.03 * p)))
-            out.append(grp(label(0, 0, "CALCULATOR", 92, "#ffd93b", sw=11), 540, 940, 0, k3, k3))
+            out.append(grp(label(0, 0, "HUMPY", 150, "#ffffff", sw=14), 540, 810, 0, k2 * (1 + 0.03 * p), k2 * (1 - 0.03 * p)))
+            out.append(grp(label(0, 0, "CALCULATOR", 92, "#ffd93b", sw=11), 540, 915, 0, k3, k3))
     else:
         logo = circ(0, 0, 150, "#ffffff", sw=12) + circ(0, 0, 118, "#1fb3c8", sw=8) + label(0, 40, "HC", 120, "#ffffff", sw=10)
-        out.append(grp(logo, 540, 480, 6 * math.sin(t * 2.2), k * (1 + 0.05 * p), k * (1 - 0.04 * p)))
-        out.append(grp(label(0, 0, "HUMPY", 210, "#ffffff", sw=18), 540, 800, 0, k2 * (1 + 0.03 * p), k2 * (1 - 0.03 * p)))
-        out.append(grp(label(0, 0, "CALCULATOR", 120, "#ffd93b", sw=14), 540, 945, 0, k3, k3))
+        out.append(grp(logo, 540, 440, 6 * math.sin(t * 2.2), k * (1 + 0.05 * p), k * (1 - 0.04 * p)))
+        out.append(grp(label(0, 0, "HUMPY", 200, "#ffffff", sw=17), 540, 760, 0, k2 * (1 + 0.03 * p), k2 * (1 - 0.03 * p)))
+        out.append(grp(label(0, 0, "CALCULATOR", 112, "#ffd93b", sw=13), 540, 892, 0, k3, k3))
     # browser bar with the address typed in
     url = "humpycalculator.com"
     nchar = int(clamp((t - (T_END + 1.0)) / 1.0) * len(url) + 0.001)
@@ -1106,21 +1129,94 @@ def endcard(t):
     bar += logo_image(-345, 0, 62, 62) if LOGO else circ(-350, 0, 20, "#34c759", sw=5)
     cur = "|" if int(t * 3) % 2 == 0 and nchar < len(url) else ""
     bar += label(-310, 20, url[:nchar] + cur, 54, INK, anchor="start")
-    out.append(grp(bar, 540, 1080, 0, k4 * (1 + 0.02 * p), k4))
-    k5 = smooth(ramp(t, T_END + 2.2, T_END + 2.8))
-    out.append(grp(label(0, 0, "COMPUTE ANYTHING.", 64, "#ffffff", sw=6) + label(0, 76, "UNDERSTAND EVERYTHING.", 64, "#ffffff", sw=6), 540, 1230, 0, 1, 1, op=k5))
+    out.append(grp(bar, 540, 1030, 0, k4 * (1 + 0.02 * p), k4))
+    k5 = smooth(ramp(t, T_END + 2.0, T_END + 2.6))
+    out.append(grp(label(0, 0, "COMPUTE ANYTHING.", 52, "#ffffff", sw=6) + label(0, 62, "UNDERSTAND EVERYTHING.", 52, "#ffffff", sw=6), 540, 1150, 0, 1, 1, op=k5))
+    # three reasons, as chips
+    for i, (txt, col, fg) in enumerate((("FREE", "#34c759", "#ffffff"), ("STEP-BY-STEP", "#ffd93b", INK), ("INSTANT", "#ff5c8a", "#ffffff"))):
+        ps = pop_scale(t, T_END + 2.4 + 0.16 * i, None, 0.3)
+        if ps:
+            chip = rect(-140, -35, 280, 70, col, rx=35, sw=7) + label(0, 11, txt, 31, fg)
+            out.append(grp(chip, 225 + i * 315, 1290, 0, ps[0], ps[1]))
+    # the big call to action
+    kb = out_back(ramp(t, T_END + 3.0, T_END + 3.5))
+    tap = abs(t - (T_END + 4.6)) < 0.12
+    sc = (1 + 0.05 * p) * (0.94 if tap else 1.0)
+    btn = rect(-310 + 10, -55 + 14, 620, 110, INK, rx=55, sw=0, extra=' opacity="0.3"')
+    btn += rect(-310, -55, 620, 110, "#34c759", rx=55, sw=10) + label(-40, 20, "VISIT NOW", 60, "#ffffff", sw=7)
+    ax = 215 + 8 * math.sin(t * 8)
+    d = "M%s 0 H%s M%s -24 L%s 0 L%s 24" % (n(ax - 30), n(ax + 22), n(ax), n(ax + 24), n(ax))
+    btn += '<path d="%s" fill="none" stroke="%s" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>' % (d, INK)
+    btn += '<path d="%s" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>' % d
+    out.append(grp(btn, 540, 1410, 0, kb * sc, kb * sc))
+    kl = pop_scale(t, T_END + 3.4, None, 0.3)
+    if kl:
+        out.append(grp(label(0, 0, "LINK IN BIO", 40, "#ffffff", sw=6), 540, 1520, 0, kl[0], kl[1]))
+    if T_END + 3.9 < t < T_END + 5.2:                # a finger taps the button
+        f1 = smooth(ramp(t, T_END + 3.9, T_END + 4.6))
+        fx, fy = lerp(690, 560, f1), lerp(1560, 1430, f1)
+        if t > T_END + 4.7:
+            f2 = ramp(t, T_END + 4.7, T_END + 5.2)
+            fx, fy = lerp(560, 700, f2), lerp(1430, 1580, f2)
+        out.append(circ(fx, fy, 34, "#ffb02e", sw=7))
     # the two friends wave from the bottom
-    bx = 270
     bs = dict(mouth="smile", brow=(-8, -4), arm_l=LAP_L, arm_r=[(105, -270), (215, -380), (205 + 25 * math.sin(t * 11), -520)], pupil=(0, 0), blink=blink_amt(t))
-    sp = speaking(t, "boy")
-    out.append(grp(chair() + draw_boy(bs, with_book=False), bx, 1740, 0, 0.56, extra=''))
+    out.append(grp(chair() + draw_boy(bs, with_book=False), 235, 1815, 0, 0.44))
     js, _, _, _ = jolly_state(t)
     js = dict(js)
     js["arm_r"] = [(112, -50), (205, -110), (240 + 22 * math.sin(t * 11), -235)]
     js["arm_l"] = REST_L
     js["screen"] = ["HELLO!"]
-    jy = 1650 + 14 * math.sin(t * 3.2)
-    out.append(grp(draw_jolly(js), 810, jy, 0, 0.7 * (1 + 0.03 * p), 0.7 * (1 - 0.04 * p)))
+    jy = 1760 + 12 * math.sin(t * 3.2)
+    out.append(grp(draw_jolly(js), 840, jy, 0, 0.52 * (1 + 0.03 * p), 0.52 * (1 - 0.04 * p)))
+    return "".join(out)
+
+
+def caption_layer(t):
+    """subtitles of whatever is being said (good for silent autoplay on social media)"""
+    import textwrap
+    for d in DIALOGUE:
+        if d["start"] - 0.05 <= t <= d["end"] + 0.15:
+            lines = textwrap.wrap(d["spoken"].replace(" dot com", ".com"), 30)[:3]
+            h = 24 + 50 * len(lines)
+            y0 = 1735 - h
+            c = rect(90, y0, 900, h, "#101030", rx=30, sw=0, extra=' opacity="0.82"')
+            col = "#ffd93b" if d["speaker"] == "boy" else "#7dffb2"
+            for i, ln in enumerate(lines):
+                c += label(540, y0 + 52 + i * 50, ln, 40, col if i == 0 else "#ffffff")
+            return c
+    return ""
+
+
+def cta_chip(t):
+    """always-on 'visit' button along the bottom from the moment Jolly names the site"""
+    t0 = 17.6
+    if t < t0 or t >= T_END - 0.05:
+        return ""
+    ps = pop_scale(t, t0, None, 0.4)
+    p = beat_pulse(t)
+    nudge = 10 * math.sin(t * 8)
+    c = rect(-420 + 10, -55 + 14, 860, 110, INK, rx=55, sw=0, extra=' opacity="0.28"')
+    c += rect(-430, -55, 860, 110, "#34c759", rx=55, sw=9)
+    c += '<path d="M%s 0 H%s M%s -22 L%s 0 L%s 22" fill="none" stroke="%s" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>' % (
+        n(-398 + nudge), n(-350 + nudge), n(-372 + nudge), n(-348 + nudge), n(-372 + nudge), INK)
+    c += '<path d="M%s 0 H%s M%s -22 L%s 0 L%s 22" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>' % (
+        n(-398 + nudge), n(-350 + nudge), n(-372 + nudge), n(-348 + nudge), n(-372 + nudge))
+    c += label(-305, 17, "VISIT", 46, "#ffd93b", anchor="start", sw=6)
+    c += label(-150, 15, "humpycalculator.com", 40, "#ffffff", anchor="start", sw=5)
+    if LOGO:
+        c += circ(375, 0, 44, "#ffffff", sw=6) + logo_image(375, 0, 66, 66)
+    return grp(c, 540, 1800, 0, ps[0] * (1 + 0.03 * p), ps[1] * (1 - 0.03 * p))
+
+
+def sunbeam(t):
+    """soft light through the window with a few dust specks"""
+    out = ['<path d="M70 150 L370 150 L930 1560 L470 1560 Z" fill="#ffffff" opacity="0.10"/>']
+    for i in range(7):
+        ph = (t * 0.05 + i * 0.14) % 1.0
+        x = lerp(220 + i * 18, 640 + i * 40, ph)
+        y = lerp(200, 1450, ph) + 14 * math.sin(t * 1.3 + i)
+        out.append('<circle cx="%s" cy="%s" r="%s" fill="#ffffff" opacity="0.5"/>' % (n(x), n(y), n(3 + i % 3)))
     return "".join(out)
 
 
@@ -1128,7 +1224,7 @@ def camera(t):
     """(dx, dy, scale) : punch-in on the double take, shakes on the big hits"""
     dx = dy = 0.0
     sc = 1.0
-    for t0, amp in ((T_HIT, 20), (T_SKID, 26), (T_RESULT + 0.35 + 0.62, 12)):
+    for t0, amp in ((T_HIT, 20), (T_SKID, 26), (T_RESULT + 0.35 + 0.62, 12), (T_BURST + 0.05, 16), (T_BURST + 1.1, 16), (T_BURST + 2.2, 20)):
         if t0 <= t < t0 + 0.6:
             a = amp * math.exp(-7 * (t - t0))
             dx += a * math.sin((t - t0) * 70)
@@ -1139,6 +1235,320 @@ def camera(t):
     return dx, dy, sc
 
 
+# ============================================================================
+#                 CALCULATOR WORLD  (portal, six zones, word-slam)
+# ============================================================================
+ZONES = [
+    ("MATH", "Percentages • Roots • GPA • Algebra", "#1fb3c8"),
+    ("PHYSICS", "Speed • Force • Energy • Ohm's law", "#8b5cf6"),
+    ("CHEMISTRY", "Molar mass • Molarity • pH", "#34c759"),
+    ("FINANCE", "Loan EMI • Interest • Tax", "#ffb400"),
+    ("HEALTH", "BMI • Calories • Heart rate", "#ff5c8a"),
+    ("CONVERTERS", "Length • Weight • Currency", "#3b82f6"),
+]
+
+
+def in_world(t):
+    return T_P1_MID <= t < T_P2_MID
+
+
+def hexcol(rgb):
+    return "#%02x%02x%02x" % tuple(int(clamp(v, 0, 255)) for v in rgb)
+
+
+def world_bg(t):
+    s = ['<defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1464"/>'
+         '<stop offset="0.6" stop-color="#5b2fc9"/><stop offset="1" stop-color="#1fb3c8"/></linearGradient></defs>',
+         '<rect width="1080" height="1920" fill="url(#wg)"/>']
+    for i in range(46):                                   # twinkling stars
+        x = (i * 223) % 1080
+        y = (i * 137) % 1250
+        a = 0.35 + 0.45 * math.sin(t * 2.2 + i * 1.7)
+        s.append('<circle cx="%d" cy="%d" r="%d" fill="#ffffff" opacity="%s"/>' % (x, y, 2 + i % 4, n(max(0.05, a))))
+    for i, ch in enumerate(["π", "Σ", "√", "÷", "×", "∞", "%", "="] * 2):          # drifting symbols
+        x = (i * 191 + 40) % 1000 + 40
+        y = (i * 113 + t * (24 + i % 5 * 8)) % 1300
+        s.append(label(x, y, ch, 90 + (i % 3) * 30, "#ffffff", extra=' opacity="0.14" transform="rotate(%s %s %s)"' % (n(18 * math.sin(t + i)), n(x), n(y))))
+    s.append('<rect x="0" y="1290" width="1080" height="630" fill="#2a1a78"/>')       # neon grid floor
+    for i in range(-9, 10):
+        s.append('<path d="M%d 1290 L%d 1920" stroke="#7df9ff" stroke-width="3" opacity="0.35"/>' % (540 + i * 40, 540 + i * 240))
+    for k in range(9):
+        y = 1290 + ((k + (t * 0.7) % 1.0) ** 2) * 9.5
+        s.append('<path d="M0 %s H1080" stroke="#7df9ff" stroke-width="3" opacity="0.35"/>' % n(y))
+    s.append('<path d="M0 1290 H1080" stroke="#ffffff" stroke-width="5" opacity="0.5"/>')
+    return "".join(s)
+
+
+def zone_frame(i, u, t):
+    name, sub, col = ZONES[i]
+    p = beat_pulse(t)
+    out = [rect(60 + 10, 110 + 14, 960, 1150, INK, rx=60, sw=0, extra=' opacity="0.3"'),
+           rect(60, 110, 960, 1150, "#fff8e6", rx=60, sw=10),
+           '<path d="M60 170 Q60 110 120 110 H960 Q1020 110 1020 170 V290 H60 Z" fill="%s" stroke="%s" stroke-width="10" stroke-linejoin="round"/>' % (col, INK)]
+    out.append(label(540, 232, name, 96 if len(name) < 9 else 84, "#ffffff", sw=10))
+    out.append(label(540, 340, sub, 36, "#3b2a6b", weight="normal"))
+    ribbon = rect(-300, -36, 600, 72, col, rx=36, sw=7) + label(0, 13, "FORMULA + EVERY STEP", 34, "#ffffff", sw=4)
+    out.append(grp(ribbon, 540, 1195, 0, 1 + 0.04 * p, 1 - 0.04 * p))
+    return "".join(out)
+
+
+def num_text(x, y, s, size, fill, u, t0, sw=10):
+    ps = pop_scale(u, t0, None, 0.3)
+    if ps is None:
+        return ""
+    return grp(label(0, 0, s, size, fill, sw=sw), x, y, 0, ps[0], ps[1])
+
+
+def z_math(u):
+    s = [circ(-230, 0, 190, "#ffffff", sw=10)]
+    ang = 90 * smooth(ramp(u, 0.15, 1.15))
+    if ang > 0.5:
+        a0, a1 = -90.0, -90.0 + ang
+        x0, y0 = -230 + 190 * math.cos(math.radians(a0)), 190 * math.sin(math.radians(a0))
+        x1, y1 = -230 + 190 * math.cos(math.radians(a1)), 190 * math.sin(math.radians(a1))
+        s.append(path("M-230 0 L%s %s A190 190 0 0 1 %s %s Z" % (n(x0), n(y0), n(x1), n(y1)), "#1fb3c8", sw=8))
+    for a in (0, 90, 180, 270):
+        s.append('<path d="M-230 0 L%s %s" stroke="%s" stroke-width="4" opacity="0.4"/>' % (
+            n(-230 + 190 * math.cos(math.radians(a))), n(190 * math.sin(math.radians(a))), INK))
+    s.append(num_text(250, -150, "80", 130, "#3b2a6b", u, 0.1))
+    s.append(num_text(250, -10, "× 25%", 84, "#1fb3c8", u, 0.5))
+    s.append(num_text(250, 150, "= 20", 140, "#e5484d", u, 1.25))
+    for i, ch in enumerate(("π", "√", "%")):
+        ps = pop_scale(u, 0.3 + 0.15 * i, None, 0.3)
+        if ps:
+            s.append(grp(label(0, 0, ch, 70, "#8b5cf6", sw=7), -230 + 250 * math.cos(u * 2 + i * 2.1), -250 + 40 * math.sin(u * 3 + i), 0, ps[0], ps[1]))
+    return "".join(s)
+
+
+def z_physics(u):
+    loop = [(-330, -210), (330, -210), (330, 160), (-330, 160)]
+    d = "M" + " L".join("%s %s" % (n(x), n(y)) for x, y in loop) + " Z"
+    s = ['<path d="%s" fill="none" stroke="%s" stroke-width="30" stroke-linejoin="round"/>' % (d, INK),
+         '<path d="%s" fill="none" stroke="#9aa5b8" stroke-width="16" stroke-linejoin="round"/>' % d]
+    s.append(rect(-362, -100, 64, 150, "#fff8e6", rx=10, sw=8))               # battery
+    s.append(rect(-350, -140, 40, 40, "#34c759", rx=6, sw=6))
+    s.append(label(-330, 0, "12V", 40, INK))
+    zig = "M330 -120 L300 -80 L360 -40 L300 0 L360 40 L330 80"                # resistor
+    s.append('<path d="%s" fill="none" stroke="%s" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>' % (zig, INK))
+    s.append('<path d="%s" fill="none" stroke="#ff7a1a" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>' % zig)
+    on = smooth(ramp(u, 0.8, 1.0))
+    if on > 0:
+        for r in (130, 105):
+            s.append(circ(0, -210, r, "#ffd93b", sw=0, extra=' opacity="%s"' % n(0.18 * on * (1 + 0.15 * math.sin(u * 30)))))
+        for k in range(10):
+            a = math.pi * 2 * k / 10
+            s.append('<path d="M%s %s L%s %s" stroke="#ffd93b" stroke-width="8" stroke-linecap="round" opacity="%s"/>' % (
+                n(105 * math.cos(a)), n(-210 + 105 * math.sin(a)), n(150 * math.cos(a)), n(-210 + 150 * math.sin(a)), n(on)))
+    s.append(circ(0, -210, 68, hexcol((255, 217 * on + 255 * (1 - on) * 0.9, 59 + 190 * (1 - on))), sw=9))
+    s.append(rect(-32, -152, 64, 40, "#9aa5b8", rx=8, sw=7))
+    per = 2 * (660 + 370)
+    spd = 0.2 + 0.9 * smooth(ramp(u, 0.3, 1.0))
+    for k in range(12):
+        q = ((u * spd * 0.9 + k / 12.0) % 1.0) * per
+        if q < 660:
+            x, y = -330 + q, -210
+        elif q < 1030:
+            x, y = 330, -210 + (q - 660)
+        elif q < 1690:
+            x, y = 330 - (q - 1030), 160
+        else:
+            x, y = -330, 160 - (q - 1690)
+        s.append(circ(x, y, 11, "#7df9ff", sw=4))
+    s.append(num_text(0, 272, "V = I × R", 96, "#8b5cf6", u, 0.15))
+    s.append(num_text(0, 360, "12 V = 2 A × 6 Ω", 58, "#3b2a6b", u, 0.9, sw=7))
+    return "".join(s)
+
+
+def z_chem(u):
+    ph = 1 + 12 * smooth(ramp(u, 0.1, 1.7))
+    cols = [(1, (255, 77, 77)), (4, (255, 165, 52)), (7, (52, 199, 89)), (10, (59, 130, 246)), (13, (139, 92, 246))]
+    col = hexcol(kf(ph, cols, ease=lambda k: k))
+    s = []
+    top, bot = -40, 250
+
+    def xl(y):
+        return -210 + (y + 230) * (-80 / 420.0)
+    b = [polygon_liq(xl, top, bot, col)]
+    for i in range(9):                                         # bubbles
+        ph_ = (u * 0.9 + i * 0.37) % 1.0
+        y = bot - 20 - ph_ * (bot - top - 40)
+        x = xl(y) * 0.6 * math.sin(i * 2.3) + 40 * math.sin(u * 4 + i)
+        b.append(circ(x, y, 10 + (i % 3) * 6, "#ffffff", sw=5, extra=' opacity="0.8"'))
+    b.append('<path d="M-210 -270 L-210 -230 L-290 190 Q-290 250 -230 250 L230 250 Q290 250 290 190 L210 -230 L210 -270" fill="#ffffff" fill-opacity="0.22" stroke="%s" stroke-width="12" stroke-linejoin="round"/>' % INK)
+    b.append(rect(-230, -290, 460, 36, "#ffffff", rx=14, sw=8))
+    s.append(grp("".join(b), 0, -75, 0, 0.74))
+    bar = ('<defs><linearGradient id="phbar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff4d4d"/><stop offset="0.3" stop-color="#ffa534"/>'
+           '<stop offset="0.5" stop-color="#34c759"/><stop offset="0.75" stop-color="#3b82f6"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>')
+    s.append(bar + rect(-340, 200, 680, 52, "url(#phbar)", rx=26, sw=8))
+    px = -340 + 680 * (ph - 1) / 12.0
+    s.append('<path d="M%s 190 l-22 -34 h44 z" fill="%s" stroke="%s" stroke-width="6" stroke-linejoin="round"/>' % (n(px), INK, INK))
+    s.append(label(0, 350, "pH %.1f" % ph, 100, "#3b2a6b", sw=0))
+    return "".join(s)
+
+
+def polygon_liq(xl, top, bot, col):
+    pts = [(xl(top), top), (-xl(top), top), (230, bot), (-230, bot)]
+    return poly(pts, col, sw=0) + '<path d="M%s %s Q%s %s %s %s" stroke="#ffffff" stroke-width="8" fill="none" opacity="0.7" stroke-linecap="round"/>' % (
+        n(xl(top) + 30), n(top + 14), n(0), n(top - 12), n(-xl(top) - 30), n(top + 14))
+
+
+def z_finance(u):
+    s = [rect(-330, -150, 330, 350, "#ffffff", rx=40, sw=10, extra=' fill-opacity="0.55"')]
+    for i in range(7):                                         # coins dropping into the jar
+        t0 = 0.15 + 0.2 * i
+        if u < t0:
+            continue
+        k = clamp((u - t0) / 0.35)
+        y_end = 160 - i * 34
+        y = lerp(-380, y_end, k * k) - 22 * math.sin(k * math.pi) * (1 - k)
+        s.append(ell(-165 + (6 if i % 2 else -6), y, 90, 30, "#ffd93b", sw=7))
+        s.append(label(-165 + (6 if i % 2 else -6), y + 12, "$", 40, "#b87900"))
+    s.append(label(-165, 330, "EMI", 110, "#b87900", sw=0))
+    val = int(10138 * smooth(ramp(u, 0.2, 1.5)))
+    s.append(label(105, -30, "Rs", 64, "#3b2a6b"))
+    s.append(label(250, 70, "{:,}".format(val), 112, "#e5484d", sw=0, anchor="middle"))
+    s.append(label(185, 160, "per month", 54, "#3b2a6b", weight="normal"))
+    roof = poly([(60, -270), (170, -360), (280, -270)], "#e5484d", sw=8)
+    s.append(roof + rect(80, -270, 180, 110, "#fff3d6", rx=8, sw=8) + rect(150, -230, 40, 70, "#8b5cf6", rx=6, sw=6))
+    return "".join(s)
+
+
+def z_health(u):
+    cx, cy, R = 0, 120, 320
+    segs = [(0.0, 0.2, "#3b82f6"), (0.2, 0.55, "#34c759"), (0.55, 0.75, "#ffd93b"), (0.75, 1.0, "#ff4d4d")]
+    s = []
+    for a, b, col in segs:
+        a0, a1 = math.pi * (1 + a), math.pi * (1 + b)
+        d = "M%s %s A%d %d 0 0 1 %s %s" % (n(cx + R * math.cos(a0)), n(cy + R * math.sin(a0)), R, R, n(cx + R * math.cos(a1)), n(cy + R * math.sin(a1)))
+        s.append('<path d="%s" fill="none" stroke="%s" stroke-width="96" stroke-linecap="butt"/>' % (d, INK))
+        s.append('<path d="%s" fill="none" stroke="%s" stroke-width="76" stroke-linecap="butt"/>' % (d, col))
+    frac = lerp(0.02, 0.38, smooth(ramp(u, 0.2, 1.0))) + 0.05 * spring(u - 1.0, 12, 4)
+    ang = math.pi * (1 + frac)
+    s.append('<path d="M%d %d L%s %s" stroke="%s" stroke-width="30" stroke-linecap="round"/>' % (cx, cy, n(cx + 275 * math.cos(ang)), n(cy + 275 * math.sin(ang)), INK))
+    s.append('<path d="M%d %d L%s %s" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>' % (cx, cy, n(cx + 275 * math.cos(ang)), n(cy + 275 * math.sin(ang))))
+    s.append(circ(cx, cy, 36, "#e5484d", sw=9))
+    beat = 1 + 0.14 * max(0.0, math.sin(u * 11))
+    s.append(grp(path("M0 70 C-110 -20 -64 -110 0 -50 C64 -110 110 -20 0 70 Z", "#ff5c8a", sw=9), 0, -170, 0, beat * 0.85))
+    s.append(num_text(0, 290, "BMI 22.4", 110, "#3b2a6b", u, 0.6, sw=0))
+    s.append(num_text(0, 372, "Healthy range", 56, "#1f9d45", u, 1.1, sw=0))
+    return "".join(s)
+
+
+def z_conv(u):
+    s = []
+    k1 = pop_scale(u, 0.05, None, 0.3)
+    c1 = rect(-170, -85, 340, 170, "#ffffff", rx=36, sw=10) + label(0, 28, "5 km", 88, "#3b82f6")
+    if k1:
+        s.append(grp(c1, -275, -150, 0, k1[0], k1[1]))
+    val = 3.107 * smooth(ramp(u, 0.35, 1.5))
+    k2 = pop_scale(u, 0.3, None, 0.3)
+    c2 = rect(-170, -85, 340, 170, "#ffffff", rx=36, sw=10) + label(0, 26, "%.2f mi" % val, 76, "#e5484d")
+    if k2:
+        s.append(grp(c2, 275, -150, 0, k2[0], k2[1]))
+    s.append(grp(icon("arrows").replace('stroke="#ffffff"', 'stroke="#3b82f6"'), 0, -150, 360 * smooth(ramp(u, 0.2, 1.6)), 1.6))
+    s.append(rect(-440, 40, 880, 90, "#ffd93b", rx=16, sw=9))
+    for i in range(0, 29):
+        h = 46 if i % 5 == 0 else 26
+        s.append('<path d="M%s 42 V%s" stroke="%s" stroke-width="5"/>' % (n(-420 + i * 30), n(42 + h), INK))
+    s.append(num_text(0, 270, "Length • Weight • Temp", 58, "#3b2a6b", u, 0.8, sw=0))
+    s.append(num_text(0, 350, "Currency • Data size", 58, "#3b2a6b", u, 1.0, sw=0))
+    return "".join(s)
+
+
+ZONE_FUNCS = [z_math, z_physics, z_chem, z_finance, z_health, z_conv]
+
+
+def world_zones(t):
+    out = []
+    for i in range(6):
+        u = t - (T_W0 + i * ZONE)
+        if u < -0.3 or u > ZONE + 0.35:
+            continue
+        x = 0.0
+        if u < 0.1:
+            x = lerp(1150, 0, out_back(ramp(u, -0.3, 0.1), 1.1))
+        if u > ZONE - 0.1:
+            x = lerp(0, -1150, smooth(ramp(u, ZONE - 0.1, ZONE + 0.3)))
+        uu = max(0.0, u)
+        inner = zone_frame(i, uu, t) + grp(ZONE_FUNCS[i](uu), 540, 760)
+        out.append(grp(inner, x, 0))
+    return "".join(out)
+
+
+def burst(t):
+    if not (T_BURST <= t < T_P2_MID + 0.2):
+        return ""
+    words = [("FAST", T_BURST + 0.05, "#1fb3c8", 240, 330, -5), ("ACCURATE", T_BURST + 1.1, "#ffd93b", 168, 690, 4),
+             ("FREE!", T_BURST + 2.2, "#34c759", 270, 1000, -3)]
+    out = []
+    for txt, t0, col, size, y, rot in words:
+        ps = pop_scale(t, t0, None, 0.28)
+        if not ps:
+            continue
+        spikes = []
+        for i in range(28):
+            a = math.pi / 14 * i
+            r = 1.0 if i % 2 == 0 else 0.72
+            spikes.append((math.cos(a) * r * (size * 2.35), math.sin(a) * r * (size * 0.64)))
+        b = poly(spikes, "#ffffff", sw=8) + label(0, size * 0.34, txt, size, col, sw=16)
+        out.append(grp(b, 540, y, rot, ps[0] * (1 + 0.03 * beat_pulse(t)), ps[1]))
+    ps = pop_scale(t, T_BURST + 3.0, None, 0.3)
+    if ps:
+        rb = rect(-420, -48, 840, 96, "#ff5c8a", rx=48, sw=8) + label(0, 17, "THE FORMULA + EVERY STEP", 46, "#ffffff", sw=5)
+        out.append(grp(rb, 540, 1235, 0, ps[0], ps[1]))
+    return "".join(out)
+
+
+def world_chars(t):
+    out = []
+    p = beat_pulse(t)
+    zi = int((t - T_W0) // ZONE) if t >= T_W0 else -1
+    bob = 10 * math.sin(t * 3)
+    up = clamp(p * 1.5)
+    bs = dict(mouth="smile", brow=(-10, -6), pupil=(10, -16), blink=blink_amt(t, 0.4),
+              arm_l=pose_mix(LAP_L, UP_L, up), arm_r=pose_mix(LAP_R, UP_R, up))
+    out.append(ell(250, 1745, 175 + 8 * p * 10, 20, "#ffffff", sw=0, extra=' opacity="0.28"'))
+    out.append(grp(chair() + draw_boy(bs, with_book=False), 250, 1618 + bob, 0, 0.5))
+    sp = speaking(t, "jolly")
+    js = {"blink": blink_amt(t), "mouth": "grin" if sp is None else "talk", "flame": 0.5 + 0.5 * math.sin(t * 41),
+          "look": (-6, -10), "antenna": 6 * math.sin(t * 3),
+          "arm_l": [(-112, -50), (-200, -120), (-240 + 14 * math.sin(t * 6), -250)],
+          "arm_r": [(112, -50), (200, -120), (240 - 14 * math.sin(t * 6), -250)], "eyebig": 0.3 * p}
+    if sp is not None:
+        js["open"] = sp
+    if 0 <= zi < 6:
+        js["screen"] = [ZONES[zi][0]]
+        js["ssz"] = 24 if len(ZONES[zi][0]) > 7 else 30
+    out.append(grp(draw_jolly(js), 840, 1525 + 14 * math.sin(t * 3.2), 0, 0.52 * (1 + 0.04 * p), 0.52 * (1 - 0.05 * p)))
+    return "".join(out)
+
+
+def world_scene(t):
+    return world_bg(t) + world_zones(t) + burst(t) + world_chars(t)
+
+
+def portal(t):
+    out = []
+    for a, m, b in ((T_P1, T_P1_MID, T_P1_END), (T_P2, T_P2_MID, T_P2_END)):
+        if not (a <= t <= b):
+            continue
+        r = lerp(1500, 0, smooth(ramp(t, a, m))) if t < m else lerp(0, 1500, smooth(ramp(t, m, b)))
+        for col, off in (("#1fb3c8", 0), ("#ffd93b", 90), ("#8b5cf6", 180)):
+            rr = r + off
+            hole = "" if rr < 1 else " M%s 900 A%s %s 0 1 0 %s 900 A%s %s 0 1 0 %s 900 Z" % (n(540 - rr), n(rr), n(rr), n(540 + rr), n(rr), n(rr), n(540 - rr))
+            out.append('<path d="M-200 -200 H1300 V2200 H-200 Z%s" fill="%s" fill-rule="evenodd" stroke="%s" stroke-width="8"/>' % (hole, col, INK))
+        if r < 700:                                            # spinning rays at the centre
+            k = 1 - r / 700.0
+            wedges = []
+            for i in range(12):
+                a0 = math.radians(i * 30 + t * 260)
+                a1 = a0 + math.radians(15)
+                wedges.append('<path d="M540 900 L%s %s L%s %s Z" fill="#ffffff" opacity="%s"/>' % (
+                    n(540 + 1600 * math.cos(a0)), n(900 + 1600 * math.sin(a0)), n(540 + 1600 * math.cos(a1)), n(900 + 1600 * math.sin(a1)), n(0.22 * k)))
+            out.append("".join(wedges))
+    return "".join(out)
+
+
 _BG = None
 
 
@@ -1147,31 +1557,38 @@ def frame_svg(t, scale=1.0):
     global _BG
     if _BG is None:
         _BG = background()
-    parts = [_BG]
-    fast = ramp(t, 9.6, 9.9) * (1 - ramp(t, T_THROW + 0.2, T_THROW + 0.4))
-    parts.append(clock(t, fast))
-    parts.append(floating_symbols(t))
-    # characters
-    bs = boy_state(t)
-    parts.append(grp(chair(), BOY_ROOT[0], BOY_ROOT[1]))
-    # dust/air puffs on the hits
-    parts.append(grp(draw_boy(bs), BOY_ROOT[0], BOY_ROOT[1]))
-    parts.append(steam(t, (BOY_ROOT[0], BOY_ROOT[1] - 300)))
-    js, vis, jx, jy = jolly_state(t)
-    if vis:
-        parts.append(speed_lines(t))
-        parts.append(grp(draw_jolly(js), jx, jy))
-        parts.append(blast(t, jx + 190, jy + 30, T_SKID))
-    parts.append(bonk(t))
-    parts.append(cards(t))
-    parts.append(phone(t))
+    parts = []
+    if in_world(t):
+        parts.append(world_scene(t))
+    else:
+        parts.append(_BG)
+        fast = ramp(t, 9.6, 9.9) * (1 - ramp(t, T_THROW + 0.2, T_THROW + 0.4))
+        parts.append(clock(t, fast))
+        parts.append(floating_symbols(t))
+        parts.append(sunbeam(t))
+        parts.append(ell(335, 1700, 235, 26, INK, sw=0, extra=' opacity="0.22"'))
+        bs = boy_state(t)
+        parts.append(grp(chair(), BOY_ROOT[0], BOY_ROOT[1]))
+        parts.append(grp(draw_boy(bs), BOY_ROOT[0], BOY_ROOT[1]))
+        parts.append(steam(t, (BOY_ROOT[0], BOY_ROOT[1] - 300)))
+        js, vis, jx, jy = jolly_state(t)
+        if vis:
+            parts.append(ell(jx, 1712, 105 + 6 * math.sin(t * 3.2), 17, INK, sw=0, extra=' opacity="0.2"'))
+            parts.append(speed_lines(t))
+            parts.append(grp(draw_jolly(js), jx, jy))
+            parts.append(blast(t, jx + 190, jy + 30, T_SKID))
+        parts.append(bonk(t))
+        parts.append(phone(t))
+    parts.append(cta_chip(t))
+    if CAPTIONS:
+        parts.append(caption_layer(t))
     for d in DIALOGUE:
         parts.append(bubble(d, t))
     parts.append(vignette())
     dx, dy, sc = camera(t)
     cam = '<g transform="translate(%s %s) translate(540 1000) scale(%s) translate(-540 -1000)">%s</g>' % (
         n(dx), n(dy), n(sc), "".join(parts))
-    top = swipe(t) + endcard(t)
+    top = portal(t) + swipe(t) + endcard(t)
     w, h = int(W * scale), int(H * scale)
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 1080 1920">%s%s</svg>'
             % (w, h, cam, top))
@@ -1205,22 +1622,33 @@ def ffprobe_duration(path):
 
 
 def tts_clip(text, speaker, rate_pct, path):
-    """one voice clip; Microsoft Edge neural voices first, gTTS as a backup"""
+    """one voice clip; Microsoft Edge neural voices first (3 tries), gTTS only as a last resort"""
     voice = BOY_VOICE if speaker == "boy" else JOLLY_VOICE
-    pitch = "+0Hz" if speaker == "boy" else "+18Hz"
-    try:
-        import edge_tts
+    pitch = "+0Hz" if speaker == "boy" else "+12Hz"
+    rate = "%+d%%" % (rate_pct + (4 if speaker == "jolly" else 0))
+    last = ""
+    for attempt in range(3):
+        try:
+            import edge_tts
 
-        async def go():
-            await edge_tts.Communicate(text, voice, rate="%+d%%" % (rate_pct + (6 if speaker == "jolly" else 0)), pitch=pitch).save(str(path))
-        asyncio.run(go())
-        if Path(path).exists() and Path(path).stat().st_size > 1000:
-            return "edge"
-    except Exception as exc:
-        print("  edge-tts failed (%s) - using gTTS" % str(exc)[:70])
+            async def go():
+                await edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).save(str(path))
+            asyncio.run(go())
+            if Path(path).exists() and Path(path).stat().st_size > 1000:
+                return "edge"
+        except Exception as exc:
+            last = str(exc)[:80]
+            __import__("time").sleep(1.5 * (attempt + 1))
+    print("  WARNING: Edge voice failed 3 times (%s) - using the plainer gTTS voice for this line" % last)
     from gtts import gTTS
     gTTS(text=text, lang="en", tld="com" if speaker == "boy" else "co.uk").save(str(path))
     return "gtts"
+
+
+def silent_clip(text, speaker, rate_pct, path):
+    dur = max(1.0, len(text) * 0.066) / (1 + rate_pct / 100.0)
+    run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "%.2f" % dur, str(path)])
+    return "silent"
 
 
 def fake_clip(text, speaker, rate_pct, path):
@@ -1230,26 +1658,63 @@ def fake_clip(text, speaker, rate_pct, path):
     return "fake"
 
 
-def make_voices(out_dir, fake=False):
-    """creates every clip, fits it into its time window and fills in DIALOGUE start/end"""
+ROBOT_FX = False          # optional metallic ring on Jolly (off by default: it sounds like a delay)
+
+
+def tidy_clip(mp3, speaker, trim=True):
+    """cut the silence at the start and end (so speech begins exactly on time), clean and level the voice"""
+    wav = Path(mp3).with_suffix(".wav")
+    if trim:
+        af = ("silenceremove=start_periods=1:start_threshold=-52dB:start_silence=0.01,"
+              "areverse,silenceremove=start_periods=1:start_threshold=-52dB:start_silence=0.04,areverse,"
+              "highpass=f=70,acompressor=threshold=0.1:ratio=3:attack=5:release=60:makeup=1.6")
+        if ROBOT_FX and speaker == "jolly":
+            af += ",aecho=0.8:0.6:6:0.25"
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3), "-ar", str(SR), "-ac", "1", "-af", af, str(wav)]
+    else:
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3), "-ar", str(SR), "-ac", "1", str(wav)]
+    run(cmd)
+    return wav
+
+
+def speed_up(wav, factor):
+    """smooth speed-up that keeps the pitch (used only for the gTTS backup voice)"""
+    tmp = Path(str(wav) + ".fast.wav")
+    run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-af", "atempo=%.3f" % min(1.5, factor), str(tmp)])
+    tmp.replace(wav)
+    return wav
+
+
+def make_voices(out_dir, fake=False, silent=False):
+    """creates every clip, trims it, fits it into its time window and fills in DIALOGUE start/end"""
     vdir = Path(out_dir) / "voice_parts"
     vdir.mkdir(parents=True, exist_ok=True)
+    engines = {}
     for lid, who, spoken, bub, t_start, t_end in LINES:
         path = vdir / (lid + ".mp3")
         window = t_end - t_start
-        dur = None
-        for rate in (0, 8, 16, 25):
-            eng = (fake_clip if fake else tts_clip)(spoken, "boy" if who == "boy" else "jolly", rate, path)
-            dur = ffprobe_duration(path)
-            if dur <= window:
+        who2 = "boy" if who == "boy" else "jolly"
+        dur, eng, wav = None, None, None
+        for rate in (0, 6, 12, 20):
+            eng = (silent_clip if silent else fake_clip if fake else tts_clip)(spoken, who2, rate, path)
+            wav = tidy_clip(path, who2, trim=(eng != "silent"))
+            dur = ffprobe_duration(wav)
+            if dur <= window + 0.03 or eng == "gtts":
                 break
-            print("  %s is %.1fs, window %.1fs -> faster" % (lid, dur, window))
-        if dur > window:
-            print("  WARNING: %s still %.1fs too long" % (lid, dur - window))
+            print("  %s is %.1fs, window %.1fs -> a little faster" % (lid, dur, window))
+        if eng == "gtts" and dur > window:
+            wav = speed_up(wav, dur / window)
+            dur = ffprobe_duration(wav)
+        if dur > window + 0.03:
+            print("  WARNING: %s runs %.1fs over its window" % (lid, dur - window))
+        engines[eng] = engines.get(eng, 0) + 1
         print("%-3s %-6s %5.1fs-%5.1fs (%s)" % (lid, who, t_start, t_start + dur, eng))
         for d in DIALOGUE:
             if d["id"] == lid:
                 d["start"], d["end"] = t_start, t_start + dur
+    print("voice engines used:", engines)
+    if engines.get("gtts"):
+        print("WARNING: some lines used the plainer backup voice. Run again later, or check the edge-tts package is up to date.")
     return vdir
 
 
@@ -1261,14 +1726,22 @@ def read_wav_mono(path):
     return arr
 
 
-def load_clip(path, robot=False):
-    """decode any audio file to 44.1 kHz mono floats (robot=True adds a light metallic echo)"""
-    wav = str(path) + ".wav"
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(path), "-ar", str(SR), "-ac", "1"]
-    if robot:
-        cmd += ["-af", "aecho=0.75:0.7:9:0.35,treble=g=3"]
-    run(cmd + [wav])
-    return read_wav_mono(wav)
+def voice_track(vdir):
+    """all voice lines placed at their start times (6 ms fades so nothing clicks)"""
+    import numpy as np
+    N = int(DUR * SR)
+    voice = np.zeros(N, dtype=np.float32)
+    for d in DIALOGUE:
+        clip = read_wav_mono(Path(vdir) / (d["id"] + ".wav")).copy()
+        nf = int(0.006 * SR)
+        if len(clip) > 4 * nf:
+            clip[:nf] *= np.linspace(0, 1, nf)
+            clip[-nf:] *= np.linspace(1, 0, nf)
+        i = int(d["start"] * SR)
+        j = min(N, i + len(clip))
+        if i < N:
+            voice[i:j] += clip[: j - i]
+    return voice
 
 
 def synth_all(vdir, fake=False):
@@ -1438,10 +1911,7 @@ def synth_all(vdir, fake=False):
     music = music / mx * 0.8
 
     # ----- voices
-    voice = np.zeros(N, dtype=np.float32)
-    for d in DIALOGUE:
-        clip = load_clip(Path(vdir) / (d["id"] + ".mp3"), robot=(d["speaker"] == "jolly" and not fake))
-        add(voice, d["start"], clip, 1.0)
+    voice = voice_track(vdir)
     # duck the music while somebody talks
     env = np.zeros(N, dtype=np.float32)
     for d in DIALOGUE:
@@ -1462,12 +1932,17 @@ def synth_all(vdir, fake=False):
     for d in DIALOGUE:
         if d["text"]:
             add(sfx, d["start"] - 0.05, pop_(), 0.35)
-    for tc in (T_CARD1, T_CARD2, T_CARD3):
-        add(sfx, tc, whoosh(0.45, True), 0.45)
-        add(sfx, tc + 0.4, pop_(), 0.4)
-    for i in range(6):
-        add(sfx, T_CARD2 + 0.5 + 0.18 * i, pop_(), 0.25)
-    add(sfx, T_CARDS_OUT, whoosh(0.45, False), 0.4)
+    # portal into Calculator World, one whoosh + pop per zone, word-slams, portal back
+    add(sfx, T_P1 - 0.1, whoosh(1.2, True), 0.9)
+    add(sfx, T_P1_MID, sparkle(), 0.5)
+    for k in range(6):
+        add(sfx, T_W0 + k * ZONE - 0.25, whoosh(0.45, True), 0.5)
+        add(sfx, T_W0 + k * ZONE + 0.1, pop_(), 0.45)
+        add(sfx, T_W0 + k * ZONE + 1.25, ding(), 0.25)
+    for tw in (T_BURST + 0.05, T_BURST + 1.1, T_BURST + 2.2):
+        add(sfx, tw, thud(), 1.0)
+        add(sfx, tw, crash(), 0.35)
+    add(sfx, T_P2 - 0.1, whoosh(1.2, False), 0.9)
     add(sfx, T_PHONE_IN, whoosh(0.5, True), 0.4)
     nch = 11
     for i in range(nch):
@@ -1535,7 +2010,8 @@ def render_chromium(indices, outdir, scale, fps):
 
 
 def apply_config(cfg):
-    global COMIC_BUBBLES
+    global COMIC_BUBBLES, CAPTIONS
+    CAPTIONS = bool(cfg.get("captions"))
     if cfg.get("font_family"):
         set_font(cfg["font_family"], cfg.get("font_files"))
     if cfg.get("logo"):
@@ -1616,6 +2092,12 @@ def main():
     ap.add_argument("--workers", type=int, default=0)
     ap.add_argument("--fake-voice", action="store_true", help="test mode: beeps instead of speech")
     ap.add_argument("--no-audio", action="store_true")
+    ap.add_argument("--silent-voice", action="store_true", help="preview mode: music and effects only, no speech")
+    ap.add_argument("--voice-only", action="store_true", help="only make the voices (output/voice_only.mp3) so you can listen quickly")
+    ap.add_argument("--boy-voice", default="", help="Edge voice for the boy, e.g. en-US-AnaNeural")
+    ap.add_argument("--jolly-voice", default="", help="Edge voice for Jolly, e.g. en-US-GuyNeural")
+    ap.add_argument("--robot-voice", action="store_true", help="add a metallic ring to Jolly's voice (can sound like an echo)")
+    ap.add_argument("--captions", action="store_true", help="burn the spoken words in as subtitles")
     ap.add_argument("--logo", default="", help="path to your Humpy logo (png/jpg/svg). Default: logo.* next to the script")
     ap.add_argument("--logo-has-name", action="store_true", help="the logo file already contains the words Humpy Calculator")
     ap.add_argument("--font-family", default="", help="name of your site's font, e.g. Poppins")
@@ -1623,10 +2105,21 @@ def main():
     ap.add_argument("--comic-bubbles", action="store_true", help="keep the comic font in speech bubbles")
     args = ap.parse_args()
     cfg = autodetect(args)
+    cfg["captions"] = args.captions
     apply_config(cfg)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    global BOY_VOICE, JOLLY_VOICE, ROBOT_FX
+    BOY_VOICE = args.boy_voice or BOY_VOICE
+    JOLLY_VOICE = args.jolly_voice or JOLLY_VOICE
+    ROBOT_FX = bool(args.robot_voice)
+    if args.voice_only:
+        vdir = make_voices(out, fake=args.fake_voice)
+        write_wav(out / "voice_only.wav", voice_track(vdir) * 0.9)
+        run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(out / "voice_only.wav"), "-b:a", "192k", str(out / "voice_only.mp3")])
+        print("DONE: %s  (both voices at their real times, no music)" % (out / "voice_only.mp3"))
+        return
     renderer = pick_renderer(args.renderer)
     print("renderer:", renderer)
 
@@ -1649,13 +2142,13 @@ def main():
 
     # 1. voices (fills in the real timing of every line)
     t_start = __import__("time").time()
-    vdir = make_voices(out, fake=args.fake_voice)
+    vdir = make_voices(out, fake=args.fake_voice or args.silent_voice, silent=args.silent_voice)
     json.dump(DIALOGUE, open(out / "dialogue.json", "w"), indent=1)
     # 2. music + effects + voices mixed
     audio = out / "audio.wav"
     if not args.no_audio:
         print("mixing music and sound effects...")
-        write_wav(audio, synth_all(vdir, fake=args.fake_voice))
+        write_wav(audio, synth_all(vdir, fake=args.fake_voice or args.silent_voice))
     # 3. frames
     fdir = out / "frames"
     shutil.rmtree(fdir, ignore_errors=True)
