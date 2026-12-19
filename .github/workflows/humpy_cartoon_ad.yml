@@ -6,11 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       quality:
-        description: "full = final video 1080x1920, preview = fast check"
+        description: "full = final video 1080x1920 | preview = fast check | voice-test = only the voices (about 1 minute)"
         type: choice
         options:
           - full
           - preview
+          - voice-test
         default: full
 
 jobs:
@@ -32,6 +33,10 @@ jobs:
       - name: Install Python packages
         run: pip install -r cartoon-ad/requirements.txt
 
+      - name: Download your real logo and font from humpycalculator.com
+        continue-on-error: true
+        run: python cartoon-ad/fetch_brand.py https://www.humpycalculator.com/
+
       - name: Install your site's font (optional, .ttf or .otf in cartoon-ad/fonts)
         run: |
           shopt -s nullglob
@@ -48,13 +53,16 @@ jobs:
 
       - name: Make the ad (voices, music, drawing, video)
         run: |
-          if [ "${{ inputs.quality }}" = "preview" ]; then
+          if [ "${{ inputs.quality }}" = "voice-test" ]; then
+            python cartoon-ad/humpy_cartoon_ad.py --voice-only
+          elif [ "${{ inputs.quality }}" = "preview" ]; then
             python cartoon-ad/humpy_cartoon_ad.py --renderer cairo --scale 0.5 --fps 15
           else
             python cartoon-ad/humpy_cartoon_ad.py --renderer cairo
           fi
 
       - name: Check the final video
+        if: ${{ inputs.quality != 'voice-test' }}
         run: |
           ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of default=nw=1 output/humpy_cartoon_ad.mp4
           DUR=$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 output/humpy_cartoon_ad.mp4)
@@ -62,13 +70,32 @@ jobs:
           python - <<PY
           import sys
           d = float("$DUR")
-          if abs(d - 55.0) > 1.0:
-              print("ERROR: video should be about 55 seconds")
+          if abs(d - 60.0) > 1.0:
+              print("ERROR: video should be about 60 seconds")
               sys.exit(1)
           PY
           ls -la output/humpy_cartoon_ad.mp4
 
-      - uses: actions/upload-artifact@v4
+      - name: Save the finished video
+        if: ${{ inputs.quality != 'voice-test' }}
+        uses: actions/upload-artifact@v4
         with:
           name: humpy-cartoon-ad
           path: output/humpy_cartoon_ad.mp4
+
+      - name: Save the voice test
+        if: ${{ inputs.quality == 'voice-test' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: voice-test
+          path: output/voice_only.mp3
+
+      - name: Keep a copy of the logo and font that were used (to check them)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brand-used
+          path: |
+            cartoon-ad/logo.*
+            cartoon-ad/fonts/
+          if-no-files-found: ignore
